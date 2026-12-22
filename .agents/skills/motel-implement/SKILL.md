@@ -1,12 +1,11 @@
 ---
 name: motel-implement
-description: "Dùng khi được yêu cầu triển khai hoặc sửa một tính năng SheetProjMotel có phạm vi rõ, từ mobile UI tới Supabase và SQL."
+description: "Dùng khi triển khai hoặc sửa lỗi SheetProjMotel, kể cả xử lý finding trên PR hiện có."
 ---
 # Một lát cắt có thể kiểm chứng
 
-1. Đọc brief, diff và đường đi hiện tại của dữ liệu. Đối chiếu hợp đồng mục 3 của architecture.md nếu có thay đổi server. Xác định nguồn lỗi trước khi sửa.
-2. Với giao diện, xử lý tải, trống, lỗi, thử lại và thành công. Giữ số nhập khi lưu lỗi. Kiểm tra thao tác trên màn hình hẹp và điều hướng bằng bàn phím.
-3. Với dữ liệu, nêu ràng buộc, quyền gọi và hành vi khi gửi lại. Dùng migration mới nếu cần, mô tả phục hồi. Không ghép nhiều lần ghi độc lập cho một giao dịch nguyên tử.
-4. Chạy kiểm tra hẹp nhất có giá trị dựa vào script thực sự có trong repo. Nếu thay đổi phần dùng chung, mở rộng sang ca hồi quy bị ảnh hưởng. Không cài môi trường chỉ để vượt qua việc thiếu source.
-5. So diff lần cuối. Ghi mã T, kết quả thực, lỗi còn mở và hướng tiếp tục. Không gắn trạng thái triển khai khi mới chạy cục bộ.
-6. Theo quy trình PR trong AGENTS.md, chạy các kiểm tra của CI và tự rà diff trước khi mở hoặc cập nhật PR. Nêu phạm vi, kết quả cục bộ, bằng chứng giao diện nếu có và giới hạn. Không commit ảnh hay báo cáo sinh tự động. Kiểm tra CI theo SHA mới nhất và chờ chủ duyệt.
+1. Xem diff trước khi sửa. Từ yêu cầu hoặc finding, lần theo nơi gọi đến nguồn lỗi. Với bản sửa, tái hiện bằng ca hẹp, thêm kiểm thử hồi quy và giới hạn diff. Không lập lại kế hoạch đã duyệt.
+2. Tái dùng code, tránh thêm phụ thuộc. Build mới không cần V2, sửa V2 cần source thật. Không hardcode giá, mã phòng hoặc fixture trong nghiệp vụ hay UI.
+3. Giao diện cần tải, trống, lỗi, thử lại và thành công. Giữ số nhập khi lỗi. Kiểm tra màn hình hẹp và bàn phím. Với server đối chiếu hợp đồng giao dịch, ràng buộc DB, quyền và chống lặp khi gửi lại.
+4. Trong lúc sửa chạy test hẹp nhất, mở rộng theo ảnh hưởng. Đổi kit chạy `node tools/brief.mjs --check` và `node --test tools/brief.test.mjs`. Trước nghiệm thu kiểm tra đủ ca T, nhánh lỗi và bộ kiểm tra CI hiện hành. Báo phần chưa chạy, không suy kết quả app từ tài liệu.
+5. Tự rà toàn bộ diff của nhiệm vụ, bỏ thay đổi thừa. PR ghi phạm vi, test, bằng chứng UI nếu có và giới hạn. Không commit ảnh hoặc báo cáo sinh tự động. Kiểm tra CI đúng SHA mới nhất, không ghi đã triển khai từ kết quả cục bộ.

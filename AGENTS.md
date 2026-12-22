@@ -1,11 +1,21 @@
 # SheetProjMotel · Hướng dẫn AI
 
-Trả lời tiếng Việt. Tôn trọng yêu cầu hiện tại. Chỉ review thì không code. Không tự build, push, deploy, gửi tin hoặc thay dữ liệu thật ngoài nhiệm vụ.
+Trả lời tiếng Việt. Chỉ review thì không sửa. Không tự build, push, deploy, gửi tin hay thay dữ liệu thật ngoài nhiệm vụ.
 
-1. Chọn một MT trong log.md. Đã biết mã thì chạy thẳng `node tools/brief.mjs MT-04` với mã cần làm. Không có Node thì tra dòng MT và các mã được dẫn. Chỉ tra nhanh dùng --short, thay đổi dùng chung xem --impact và nơi gọi thực tế.
-2. Mở đúng mục liên quan dựa vào dòng Gợi ý trong brief. Với yêu cầu hẹp, không đọc lại nội dung vừa trích. PRD.md giữ phạm vi và Q. database.md giữ 10 quyết định, ERD và số tiền. flows.md giữ các bước. ui-ux.md giữ tương tác. architecture.md mục 3 giữ giao dịch. Đọc các mục S tương ứng trong security.md trước thay đổi. Không nạp toàn repo, PDF cũ, lịch sử chat hay dữ liệu khách. Nếu mâu thuẫn ảnh hưởng tiền hoặc quyền, nêu rõ trước khi tự suy diễn.
-3. Chọn một quy trình trong .agents/skills khi cần. motel-plan cho kế hoạch, motel-review cho đánh giá, motel-implement khi được giao code. Ponytail chỉ khi yêu cầu. Không cài Graphify mặc định.
-4. Xem diff trước khi sửa. Tái dùng code hiện có, tránh thêm phụ thuộc không cần thiết. Dự án mới không cần V2. Sửa V2 cần source thật. Không hardcode giá, mã phòng hay fixture. Giữ giao dịch, phân quyền và chống lặp.
-5. Thử ca T liên quan và nhánh lỗi. Thay đổi kit chạy --check và node --test tools/brief.test.mjs. Không đánh dấu app đạt từ kiểm tra tài liệu. Cập nhật một dòng bàn giao MT trong log.md sau thay đổi có ý nghĩa, bỏ qua hỏi đáp. Báo kết quả, bằng chứng, giới hạn và bước kế ngắn gọn.
+## Chọn ngữ cảnh
 
-6. Implement → Verify → Self-review → PR → Owner review. Mỗi MT dùng một nhánh tính năng và một PR vào main. Khi được phép push, cập nhật các bản sửa trên cùng nhánh và PR. Không đẩy thẳng main hoặc tự nghiệm thu.
+- Chỉ mở skill liên quan trong `.agents/skills/`. Lập hoặc chỉnh kế hoạch dùng `motel-plan`, triển khai hoặc sửa lỗi dùng `motel-implement`, rà soát độc lập dùng `motel-review`. Ponytail chỉ khi được yêu cầu. Không cài Graphify mặc định.
+- Việc mới chạy `node tools/brief.mjs MT-04` với mã tương ứng. Bỏ mã để tìm việc. Thiếu Node tra `log.md`. Việc riêng của kit đi từ công cụ và test.
+- Chọn một chế độ đủ dùng. `--short` tra mã, `--resume` thêm gợi ý và bàn giao, `--impact` xem phụ thuộc khi đổi phần chung rồi kiểm tra nơi gọi.
+- Tái dùng ngữ cảnh còn đúng. Khi phục hồi, đối chiếu yêu cầu mới nhất, nhánh/HEAD, diff và bàn giao. Chỉ đọc phần thiếu, đổi hoặc mâu thuẫn. Không nạp cả repo, lịch sử chat, PDF cũ hay dữ liệu khách.
+
+## Nguồn chuẩn
+
+- MT, T và bàn giao trong `log.md`. Phạm vi, Q và R trong `PRD.md`. F trong `flows.md`, tương tác trong `ui-ux.md`.
+- Tiền, ERD và 10 quyết định trong `database.md`, giao dịch trong `architecture.md` §3. Đọc mục S của `security.md` trước thay đổi quyền, tiền hoặc tệp. Nêu mâu thuẫn về tiền hoặc quyền trước khi quyết định.
+
+## Bàn giao
+
+Implement → Verify → Self-review → PR → Owner review. Một MT, một nhánh, một PR. Khi được phép push, sửa tiếp trên cùng PR. Không đẩy thẳng main hay tự nghiệm thu.
+
+Báo ngắn kết quả, bằng chứng local và CI theo SHA, giới hạn, bước tiếp. Sau thay đổi MT có ý nghĩa, thay một dòng bàn giao hiện hành trong `log.md`. Bỏ qua hỏi đáp.

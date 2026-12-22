@@ -94,7 +94,7 @@ Trạng thái thử gồm Chưa chạy, Bị chặn, Không đạt, Đạt có b
 ## Bàn giao hiện hành
 
 MT-00 | Đã rà soát thiết kế, chưa triển khai sản phẩm. Chờ chủ giao nhiệm vụ triển khai riêng.
-MT-01 | M01 dùng dữ liệu giả, chạy bằng npm run dev. Đã kiểm tra T01.1–9, T02.1–6 trên Chromium cục bộ. Chờ chủ rà soát, chưa nghiệm thu hay triển khai thật. Không dùng V2.
+MT-01 | M01 dùng dữ liệu giả, chạy bằng npm run dev. Đã kiểm tra T01.1–9, T02.1–6 trên Chromium cục bộ. PR #1 đã sửa tuyến 21/12, CTA, tìm lọc và đổi kỳ. Chờ chủ rà soát lại, chưa nghiệm thu hay triển khai thật. Không dùng V2.
 
 Giữ tối đa một dòng hiện hành cho mỗi MT. Trong lần bàn giao thay dòng có cùng mã, không chép lại lịch sử.
 

@@ -6,11 +6,13 @@ export const reset = { status: '', reading: '', debt: '', search: '' }
 export type Filters = typeof reset
 export default function RoomMap({
   data,
+  loadingMonth,
   filters,
   change,
   detail,
 }: {
   data: Dashboard
+  loadingMonth: boolean
   filters: Filters
   change: (value: Filters) => void
   detail: (title: string, text: string) => void
@@ -23,7 +25,8 @@ export default function RoomMap({
   const setClosed = (groups: string[]) => setCollapsed({ filters, groups })
   const { status, reading, debt, search } = filters
   const query = search.trim().toUpperCase()
-  const balance = (code: string) => data.finance.balances.get(code) ?? 0
+  const finance = loadingMonth ? undefined : data.finance
+  const balance = (code: string) => finance?.balances.get(code) ?? 0
   const matches = data.current.filter(
     (r) =>
       (!status || status === r.status) &&
@@ -36,15 +39,22 @@ export default function RoomMap({
             : r.reading === reading)) &&
       (!debt ||
         (debt === 'Quá hạn'
-          ? data.finance.overdueRooms.has(r.code)
+          ? finance?.overdueRooms.has(r.code)
           : balance(r.code) > 0)),
   )
+  const exact = matches.findIndex((r) => r.code === query)
+  if (exact > 0) matches.unshift(...matches.splice(exact, 1))
   const groups = [...new Set(matches.map((r) => r.group))]
   const waiting = !status && !reading && !debt && !query
   return (
     <section id="rooms" className="panel" tabIndex={-1}>
       <h2>
-        Sơ đồ phòng <small>· {matches.length + Number(waiting)} vị trí</small>
+        Sơ đồ phòng{' '}
+        <small>
+          {loadingMonth && debt ? null : (
+            <>· {matches.length + Number(waiting)} vị trí</>
+          )}
+        </small>
       </h2>
       <label className="search">
         <Search size={19} />
@@ -100,7 +110,11 @@ export default function RoomMap({
           Xóa bộ lọc
         </button>
       )}
-      {!matches.length && <p>Không tìm thấy phòng phù hợp.</p>}
+      {loadingMonth && debt ? (
+        <p>Đang tải công nợ…</p>
+      ) : (
+        !matches.length && <p>Không tìm thấy phòng phù hợp.</p>
+      )}
       {groups.map((group) => {
         const open = !closed.includes(group)
         return (
@@ -127,12 +141,12 @@ export default function RoomMap({
                       : r.reading === 'Không cần ghi'
                         ? r.status
                         : r.reading
-                    const due = data.finance.overdueRooms.has(r.code)
+                    const due = finance?.overdueRooms.has(r.code)
                     return (
                       <button
                         key={r.code}
                         aria-label={'Phòng ' + r.code}
-                        data-late={due || r.reading === 'Trễ lịch'}
+                        data-state={flag}
                         onClick={() =>
                           detail(
                             'Phòng ' + r.code,
@@ -141,9 +155,11 @@ export default function RoomMap({
                               r.status,
                               r.reading,
                               r.draft ? 'Nháp chờ duyệt' : '',
-                              data.finance.empty
-                                ? 'Kỳ chưa có phiếu'
-                                : 'Còn thu ' + money(balance(r.code)),
+                              !finance
+                                ? 'Đang tải công nợ…'
+                                : finance.empty
+                                  ? 'Kỳ chưa có phiếu'
+                                  : 'Còn thu ' + money(balance(r.code)),
                               due ? 'Quá hạn' : '',
                             ]
                               .filter(Boolean)
@@ -153,7 +169,7 @@ export default function RoomMap({
                       >
                         <b>{r.code}</b>
                         <span>{flag}</span>
-                        {due && <span>Quá hạn</span>}
+                        {due && <span className="debt-badge">Quá hạn</span>}
                       </button>
                     )
                   })}

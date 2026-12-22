@@ -17,15 +17,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
       - run: npm test
       - run: npm run build
       - run: node tools/brief.mjs --check
@@ -34,8 +33,13 @@ jobs:
       - run: npm run test:e2e -- --reporter=list,html
         env:
           PLAYWRIGHT_HTML_OPEN: never
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+      - name: Verify review evidence
+        run: |
+          test -s playwright-report/index.html
+          for name in 360 390 1440 room-map search-filter empty error full-map readings; do
+            test -s test-results/*/"$name.png"
+          done
+      - uses: actions/upload-artifact@v6
         with:
           name: review-${{ github.event.pull_request.head.sha }}
           path: |

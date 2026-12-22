@@ -176,7 +176,7 @@ dd {
   color: #42546b;
 }
 .occupancy button:nth-child(3),
-.tiles button[data-late='true'] {
+.tiles button[data-state='Trễ lịch'] {
   background: #fff5df;
   color: var(--color-warning);
 }
@@ -360,4 +360,26 @@ dialog p {
 
 html {
   scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom));
+}
+
+.stack > .cta {
+  margin-top: 0;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tiles button[data-state='Đến lịch'] {
+  background: var(--color-accent);
+  color: #164736;
+}
+.tiles button[data-state='Nháp'] {
+  background: #e8edff;
+  color: #35447a;
+}
+.tiles .debt-badge {
+  background: var(--color-error);
+  color: white;
+  border-radius: 6px;
+  padding: 1px 4px;
+  width: fit-content;
+  margin: 2px auto;
 }

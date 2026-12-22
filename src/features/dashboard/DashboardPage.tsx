@@ -32,7 +32,12 @@ export default function DashboardPage({
   const [tab, setTab] = useState<Tab>('Tổng quan')
   const [info, setInfo] = useState({ title: '', text: '' })
   const dialog = useRef<HTMLDialogElement>(null)
-  const { data: d, isError, refetch } = useDashboard(owner, month, scenario)
+  const {
+    data: d,
+    isPlaceholderData: loadingMonth,
+    isError,
+    refetch,
+  } = useDashboard(owner, month, scenario)
   function detail(title: string, text: string) {
     setInfo({ title, text })
     dialog.current?.showModal()
@@ -77,7 +82,6 @@ export default function DashboardPage({
               value={month}
               onChange={(e) => {
                 setMonth(e.target.value)
-                setFilters(reset)
                 setTab('Tổng quan')
               }}
             >
@@ -106,7 +110,21 @@ export default function DashboardPage({
         ) : (
           <div className="dashboard">
             <div className="stack">
-              <FinancialSummary data={d} filter={(debt) => show({ debt })} />
+              {loadingMonth ? (
+                <div role="status" className="panel">
+                  Đang tải tài chính…
+                </div>
+              ) : (
+                <FinancialSummary data={d} filter={(debt) => show({ debt })} />
+              )}
+              <button
+                className="cta"
+                disabled={!d.needed}
+                onClick={() => select('Ghi số')}
+              >
+                <span>{d.needed} phòng cần ghi</span>{' '}
+                <span>· {d.late} trễ lịch</span> <ArrowRight size={20} />
+              </button>
               <section className="panel">
                 <h2>
                   Phòng hiện tại{' '}
@@ -170,16 +188,10 @@ export default function DashboardPage({
                     <ChevronRight size={17} />
                   </button>
                 ))}
-                <button
-                  className="cta"
-                  disabled={!d.needed}
-                  onClick={() => select('Ghi số')}
-                >
-                  {d.needed} phòng cần ghi <ArrowRight size={20} />
-                </button>
               </section>
             </div>
             <RoomMap
+              loadingMonth={loadingMonth}
               data={d}
               filters={filters}
               change={setFilters}

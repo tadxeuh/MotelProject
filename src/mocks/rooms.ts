@@ -9,12 +9,26 @@ const stages = [
   ['Trệt B', '', 'B', 3],
   ['Lầu 1B', '1.', 'B', 3],
 ] as const
-const exceptions: Record<number, Status> = {
-  47: 'Trống',
-  48: 'Trống',
-  49: 'Giữ chỗ',
-  50: 'Bảo trì',
+const exceptions: Record<string, Status> = {
+  '3B': 'Trống',
+  '1.1B': 'Trống',
+  '1.2B': 'Giữ chỗ',
+  '1B': 'Bảo trì',
 }
+const late = new Set(['4', '7A', 'A1', '2B'])
+const due = new Set([
+  '1',
+  '8',
+  '2A',
+  '1.1',
+  '1.6',
+  '1.7A',
+  '2.1A',
+  '2.6A',
+  'A4',
+  '1.3B',
+])
+const drafts = new Set(['8A', '1.2', '1.3', '1.4', '1.5'])
 export const rooms: Room[] = stages
   .flatMap(([group, prefix, suffix, size]) =>
     Array.from({ length: size }, (_, i) => ({
@@ -25,8 +39,12 @@ export const rooms: Room[] = stages
   .map((room, i) => ({
     ...room,
     order: i + 1,
-    status: exceptions[i + 1] ?? 'Đang thuê',
-    scheduled: i < 4 ? '2026-12-20' : i < 14 ? '2026-12-21' : null,
-    draft: i >= 14 && i < 19,
+    status: exceptions[room.code] ?? 'Đang thuê',
+    scheduled: late.has(room.code)
+      ? '2026-12-20'
+      : due.has(room.code)
+        ? '2026-12-21'
+        : null,
+    draft: drafts.has(room.code),
   }))
 export const waiting = { label: 'Phòng chờ', order: null }

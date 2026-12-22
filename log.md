@@ -7,7 +7,7 @@
 | Mã | Kết quả | Cần trước | Luồng | Quy tắc | Quyền | Kiểm tra | Trạng thái |
 |---|---|---|---|---|---|---|---|
 | MT-00 | Duyệt UI, dữ liệu, kiến trúc và hướng dẫn AI | Q1 | - | - | S1 S2 S3 S4 S5 | - | Đã rà soát tài liệu |
-| MT-01 | Nền web, phiên chủ và Dashboard thử | MT-00 Q1 | F00 | R1 | S1 S2 | T01 T02 | Chưa triển khai |
+| MT-01 | Nền web, phiên chủ và Dashboard thử | MT-00 Q1 | F00 | R1 | S1 S2 | T01 T02 | Bản thử frontend cục bộ, chờ chủ rà soát |
 | MT-02 | Nhận phòng, move_in và lịch regular | MT-01 Q2 Q3 | F01 F02 | R2 R5 | S1 S2 S3 S4 | T03 T04 T15 T25 T26 | Chưa triển khai |
 | MT-03 | Một phòng từ số thực đến thu tiền | MT-02 Q3 | F02 F03 F04 F05 | R2 R3 R4 R5 | S1 S4 | T05 T06 T16 T25 T27 T29 T30 T34 | Chưa triển khai |
 | MT-04 | Ghi liên tục, đối soát tạm tính | MT-03 Q3 | F02 F03 | R3 | S1 S4 | T07 T08 T19 T21 T22 T23 T24 T26 T28 T33 | Chưa triển khai |
@@ -94,7 +94,7 @@ Trạng thái thử gồm Chưa chạy, Bị chặn, Không đạt, Đạt có b
 ## Bàn giao hiện hành
 
 MT-00 | Đã rà soát thiết kế, chưa triển khai sản phẩm. Chờ chủ giao nhiệm vụ triển khai riêng.
-MT-01 | Khi được giao build mới, dùng dữ liệu giả và T01–02. Tách việc sửa V2. Không yêu cầu source V2 cho build mới.
+MT-01 | M01 dùng dữ liệu giả, chạy bằng npm run dev. Đã kiểm tra T01.1–9, T02.1–6 trên Chromium cục bộ. Chờ chủ rà soát, chưa nghiệm thu hay triển khai thật. Không dùng V2.
 
 Giữ tối đa một dòng hiện hành cho mỗi MT. Trong lần bàn giao thay dòng có cùng mã, không chép lại lịch sử.
 

@@ -7,3 +7,5 @@ Trả lời tiếng Việt. Tôn trọng yêu cầu hiện tại. Chỉ review t
 3. Chọn một quy trình trong .agents/skills khi cần. motel-plan cho kế hoạch, motel-review cho đánh giá, motel-implement khi được giao code. Ponytail chỉ khi yêu cầu. Không cài Graphify mặc định.
 4. Xem diff trước khi sửa. Tái dùng code hiện có, tránh thêm phụ thuộc không cần thiết. Dự án mới không cần V2. Sửa V2 cần source thật. Không hardcode giá, mã phòng hay fixture. Giữ giao dịch, phân quyền và chống lặp.
 5. Thử ca T liên quan và nhánh lỗi. Thay đổi kit chạy --check và node --test tools/brief.test.mjs. Không đánh dấu app đạt từ kiểm tra tài liệu. Cập nhật một dòng bàn giao MT trong log.md sau thay đổi có ý nghĩa, bỏ qua hỏi đáp. Báo kết quả, bằng chứng, giới hạn và bước kế ngắn gọn.
+
+6. Implement → Verify → Self-review → PR → Owner review. Mỗi MT dùng một nhánh tính năng và một PR vào main. Khi được phép push, cập nhật các bản sửa trên cùng nhánh và PR. Không đẩy thẳng main hoặc tự nghiệm thu.

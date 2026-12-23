@@ -95,7 +95,7 @@ Trạng thái thử gồm Chưa chạy, Bị chặn, Không đạt, Đạt có b
 
 MT-00 | Đã rà soát thiết kế, chưa triển khai sản phẩm. Chờ chủ giao nhiệm vụ triển khai riêng.
 MT-01 | Chủ đã nghiệm thu M01, PR #1 squash merge vào main tại 087b6f0. Bản thử npm run dev dùng dữ liệu giả. Hồi quy T01–02 khi tích hợp, giữ production tắt demo. Chưa triển khai thật.
-MT-02 | Supabase local cô lập, dữ liệu thử mới. Sau npx supabase start chạy npm run test:db rồi npm run test:integration. Kiểm T03, T15, T26, quyền T04 và chứng từ/lịch T25. Còn PDF, đổi khách hoàn chỉnh và phát hành regular ở các MT sau. Chưa nghiệm thu hay triển khai thật.
+MT-02 | Supabase local cô lập, dữ liệu thử mới. Sau npx supabase start chạy npm run test:db rồi npm run test:integration. Kiểm T03, T15, T26, quyền T04 và chứng từ/lịch T25. Còn PDF, đổi khách hoàn chỉnh và phát hành regular ở các MT sau. Đã bổ sung CHECK, mốc bàn giao, sơ đồ 51 vị trí và đối chiếu kết quả khi vào lại. Chưa nghiệm thu hay triển khai thật.
 
 Giữ tối đa một dòng hiện hành cho mỗi MT. Trong lần bàn giao thay dòng có cùng mã, không chép lại lịch sử.
 

@@ -1,3 +1,4 @@
+import RoomTile from '../../components/RoomTile'
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, LogOut } from 'lucide-react'
@@ -59,6 +60,12 @@ type Command = {
   name: 'open_lease' | 'update_lease_members' | 'ensure_period'
   args: Record<string, unknown>
 }
+const actions = {
+  open_lease: 'open_lease',
+  update_lease_members: 'members',
+  ensure_period: 'ensure',
+} as const
+
 function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
   const client = useQueryClient()
   const queryKey = ['integration', owner, 'rooms']
@@ -75,8 +82,47 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
   const [unknown, setUnknown] = useState(false)
   const intent = useRef<Command | null>(null)
   const busy = useRef(false)
+  const pendingStorage = 'motel.mt02.pending.' + owner
+  const [recovery, setRecovery] = useState(() =>
+    localStorage.getItem(pendingStorage),
+  )
+  const routed = rooms.data?.filter((r) => r.kind === 'regular') ?? []
+
+  async function reconcile() {
+    if (!recovery || busy.current) return
+    busy.current = true
+    setPending(true)
+    try {
+      const [op, k] = recovery.split(':')
+      const { data, error } = await local!.rpc('reconcile_mt02_command', {
+        op,
+        k,
+      })
+      if (error) throw error
+      await client.invalidateQueries({ queryKey })
+      localStorage.removeItem(pendingStorage)
+      setRecovery(null)
+      if (op === 'open_lease' && data.committed) setReceipt(data.result)
+      notify(
+        data.committed
+          ? 'Máy chủ đã lưu yêu cầu trước.'
+          : 'Yêu cầu trước chưa được lưu và đã đóng. Hãy nhập lại để gửi yêu cầu mới.',
+      )
+    } catch {
+      notify(
+        'Chưa đối chiếu được kết quả. Kiểm tra phiên hoặc kết nối rồi thử lại.',
+      )
+    } finally {
+      busy.current = false
+      setPending(false)
+    }
+  }
   async function submit(command: Command) {
     if (busy.current) return
+    if (!intent.current && localStorage.getItem(pendingStorage)) {
+      setRecovery(localStorage.getItem(pendingStorage))
+      return
+    }
     busy.current = true
     setPending(true)
     notify('')
@@ -86,12 +132,14 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
     }
     const { name, args } = intent.current
     try {
+      localStorage.setItem(pendingStorage, actions[name] + ':' + args.k)
       const { data, error, status } = await local!.rpc(name, args)
       if (error && (!status || status >= 500)) throw error
       if (status === 401 || status === 403) {
         logout()
         return
       }
+      localStorage.removeItem(pendingStorage)
       intent.current = null
       setUnknown(false)
       if (error) {
@@ -149,7 +197,15 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
             <LogOut size={20} />
           </button>
         </div>
-        {rooms.isError ? (
+        {recovery ? (
+          <section className="panel">
+            <h2>Đối chiếu yêu cầu trước</h2>
+            <p role="status">{notice}</p>
+            <button className="cta" disabled={pending} onClick={reconcile}>
+              Kiểm tra với máy chủ
+            </button>
+          </section>
+        ) : rooms.isError ? (
           <section role="alert">
             Không tải được danh sách. Kiểm tra phiên và quyền chủ.
             <button className="cta" onClick={() => rooms.refetch()}>
@@ -158,51 +214,59 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
           </section>
         ) : !rooms.data ? (
           <p>Đang tải phòng…</p>
-        ) : !room ? (
+        ) : !room && !receipt ? (
           <>
             <p>
-              {rooms.data.filter((r) => r.lease).length}/{rooms.data.length}{' '}
-              đang thuê · {rooms.data.filter((r) => r.next).length} cần ghi
+              {rooms.data.length} vị trí · {routed.length} phòng trong tuyến ·{' '}
+              {routed.filter((r) => r.lease).length} đang thuê ·{' '}
+              {routed.filter((r) => r.next).length} cần ghi
             </p>
-            {[...new Set(rooms.data.map((r) => r.zone))].map((zone) => (
+            {[...new Set(routed.map((r) => r.zone))].map((zone) => (
               <section key={zone} className="panel mt-4">
                 <h2>{zone}</h2>
                 <div className="tiles">
-                  {rooms.data
+                  {routed
                     .filter((r) => r.zone === zone)
                     .map((r) => (
-                      <button
+                      <RoomTile
                         key={r.id}
-                        disabled={r.condition !== 'ready'}
-                        onClick={() => select(r)}
-                      >
-                        <b>{r.code}</b>
-                        <span>
-                          {r.lease
+                        code={r.code}
+                        status={
+                          r.lease
                             ? r.next
                               ? 'Cần ghi'
                               : 'Đang thuê'
-                            : r.hold
-                              ? 'Giữ chỗ'
-                              : r.condition === 'ready'
-                                ? 'Nhận khách'
-                                : 'Chưa sẵn sàng'}
-                        </span>
-                      </button>
+                            : r.condition === 'maintenance'
+                              ? 'Bảo trì'
+                              : r.condition !== 'ready'
+                                ? 'Ngưng sử dụng'
+                                : r.hold
+                                  ? 'Giữ chỗ'
+                                  : 'Trống'
+                        }
+                        disabled={r.condition !== 'ready' && !r.lease}
+                        onClick={() => select(r)}
+                      />
                     ))}
                 </div>
               </section>
             ))}
+            {rooms.data.some((r) => r.kind === 'waiting') && (
+              <p className="mt-4">Phòng chờ · Ngoài tuyến</p>
+            )}
+            <p role="status">{notice}</p>
           </>
         ) : (
           <section className="panel">
             {receipt ? (
               <>
                 <h2>Đã nhận phòng</h2>
+                <p>Cọc riêng · {money(receipt.deposit)}</p>
+                <p>Tháng đầu · {money(receipt.rent)}</p>
                 <b>Tổng nhận {money(receipt.total)}</b>
                 <p>Kỳ đầu {dateLabel(receipt.first)} · Chỉ điện nước</p>
               </>
-            ) : room.lease ? (
+            ) : room?.lease ? (
               <>
                 <h2>Người ở</h2>
                 <p>Lịch đầu tiên {dateLabel(room.first!)}</p>
@@ -258,10 +322,12 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                 )}
               </>
             ) : (
-              <>
-                <h2>{room.hold ? 'Nhận khách giữ chỗ' : 'Nhận khách'}</h2>
-                <MoveIn room={room} save={save} locked={locked} />
-              </>
+              room && (
+                <>
+                  <h2>{room.hold ? 'Nhận khách giữ chỗ' : 'Nhận khách'}</h2>
+                  <MoveIn room={room} save={save} locked={locked} />
+                </>
+              )
             )}
             {pending && <p role="status">Đang lưu…</p>}
             {unknown && (

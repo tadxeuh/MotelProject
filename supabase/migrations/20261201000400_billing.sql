@@ -20,17 +20,24 @@ begin
  return new;
 end $$;
 create trigger period_rate before insert or update on periods for each row execute function validate_period();
+-- Handover is the first segment of move_in. Its start_actual is the baseline
+-- for the next real reading, including zero. It has no measured consumption.
 create table readings (
  id uuid primary key default gen_random_uuid(), period_id uuid not null references periods,
  meter_id uuid not null references meters, segment_no int not null check(segment_no>=0),
  previous_actual_reading_id uuid references readings, start_actual numeric(14,3) check(start_actual>=0),
- end_actual numeric(14,3), actual_at timestamptz, source text not null, recorded_by uuid not null references profiles,
+ end_actual numeric(14,3), actual_at timestamptz, source text not null check(source in ('actual','estimate','import_anchor','handover')),
+ check(source<>'handover' or (segment_no=1 and start_actual is not null and end_actual is null
+  and actual_at is not null and previous_actual_reading_id is null)),
+ recorded_by uuid not null references profiles,
  unique(period_id,meter_id,segment_no)
 );
 create function validate_meter() returns trigger language plpgsql set search_path='' as $$
 begin
  if not exists(select from motel.periods p join motel.leases l on p.lease_id=l.id
  join motel.meters m on m.room_id=l.room_id where p.id=new.period_id and m.id=new.meter_id
+ and (new.source<>'estimate' or m.kind='water')
+ and (new.source<>'handover' or p.kind='move_in')
  and tstzrange(m.installed_at,m.retired_at,'[)') @> new.actual_at)
  then raise exception 'invalid_meter'; end if;
  return new;
@@ -38,7 +45,7 @@ end $$;
 create trigger reading_meter before insert or update on readings for each row execute function validate_meter();
 create table invoices (
  id uuid primary key default gen_random_uuid(), period_id uuid not null references periods,
- revision int not null check(revision>0), number text not null unique, state text not null,
+ revision int not null check(revision>0), number text not null unique, state text not null check(state in ('issued','superseded','void')),
  issued_at timestamptz not null, received_at timestamptz, receipt_source text, due_on date,
  charge_total bigint not null, prior_balance_snapshot bigint not null default 0,
  paid_snapshot bigint not null, template_version text not null, replaces_id uuid unique references invoices,

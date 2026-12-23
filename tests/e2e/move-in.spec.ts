@@ -17,11 +17,24 @@ for (const [width, height, code] of [
       })
     }
     await page.goto('http://127.0.0.1:5176')
-    await page.getByLabel('Email').fill(process.env.MT02_EMAIL!)
-    await page.getByLabel('Mật khẩu').fill(process.env.MT02_PASSWORD!)
-    await page.getByRole('button', { name: 'Đăng nhập' }).click()
+    const login = async () => {
+      await page.getByLabel('Email').fill(process.env.MT02_EMAIL!)
+      await page.getByLabel('Mật khẩu').fill(process.env.MT02_PASSWORD!)
+      await page.getByRole('button', { name: 'Đăng nhập' }).click()
+    }
+    await login()
+    await expect(
+      page.getByText(/51 vị trí · 50 phòng trong tuyến/),
+    ).toBeVisible()
+    await expect(page.getByText('Phòng chờ · Ngoài tuyến')).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: '3B Bảo trì', exact: true }),
+    ).toBeDisabled()
+    await expect(
+      page.getByRole('button', { name: '1.2B Giữ chỗ', exact: true }),
+    ).toBeVisible()
     const tile = page.getByRole('button', {
-      name: code + ' Nhận khách',
+      name: code + ' Trống',
       exact: true,
     })
     await tile.click()
@@ -35,6 +48,8 @@ for (const [width, height, code] of [
     await page.getByText('Tiếp tục').click()
     await page.getByLabel('Điện (kWh)').fill('510')
     await page.getByLabel('Nước (m³)').fill('35')
+    if (width === 390)
+      await page.getByLabel('Phương thức thu').selectOption('bank')
     await page.getByRole('checkbox').check()
     await capture('confirm')
     const submit = page.getByRole('button', { name: 'Xác nhận nhận phòng' })
@@ -48,7 +63,28 @@ for (const [width, height, code] of [
     })
     await submit.click()
     await expect(page.getByLabel('Điện (kWh)')).toHaveValue('510')
-    await page.getByText(/Thử lại cùng yêu cầu/).click()
+    const retry = page.getByText(/Thử lại cùng yêu cầu/)
+    await expect(retry).toBeVisible()
+    const stored = await page.evaluate(() =>
+      Object.entries(localStorage)
+        .filter(([key]) => key.startsWith('motel.mt02.pending.'))
+        .map(([, value]) => value),
+    )
+    expect(stored).toEqual([
+      expect.stringMatching(/^open_lease:[a-f0-9-]{36}$/),
+    ])
+    if (width === 360) await retry.click()
+    else {
+      if (width === 390) await page.reload()
+      else await page.getByRole('button', { name: 'Đăng xuất' }).click()
+      await login()
+      await expect(
+        page.getByRole('heading', { name: 'Đối chiếu yêu cầu trước' }),
+      ).toBeVisible()
+      await page.getByRole('button', { name: 'Kiểm tra với máy chủ' }).click()
+    }
+    await expect(page.getByText('Cọc riêng · 2.500.000 đ')).toBeVisible()
+    await expect(page.getByText('Tháng đầu · 2.500.000 đ')).toBeVisible()
     await expect(page.getByText('Tổng nhận 5.000.000 đ')).toBeVisible()
     await expect(page.getByText(/15\/12\/2024 · Chỉ điện nước/)).toBeVisible()
     await capture('receipt')

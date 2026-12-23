@@ -38,6 +38,7 @@ export default function MoveIn({
       ...room.defaults,
       rent: room.rent ?? undefined,
       others: '',
+      method: 'cash',
       started: new Date()
         .toLocaleString('sv-SE', { timeZone })
         .slice(0, 16)
@@ -127,8 +128,14 @@ export default function MoveIn({
               </p>
             </div>
             <label>
+              Phương thức thu
+              <select {...register('method')} className="block w-full">
+                <option value="cash">Tiền mặt</option>
+                <option value="bank">Chuyển khoản đã đối chiếu</option>
+              </select>
+            </label>
+            <label>
               <input type="checkbox" {...register('confirmed')} /> Đã nhận đủ
-              bằng tiền mặt
             </label>
           </>
         )}

@@ -13,6 +13,7 @@ export type Member = { id: string; name: string; primary: boolean }
 export type Room = {
   id: string
   code: string
+  kind: 'regular' | 'waiting'
   zone: string
   condition: string
   hold: string | null
@@ -61,7 +62,14 @@ export const schema = z.object({
   fixed: amount,
   electricity: reading,
   water: reading,
+  method: z.enum(['cash', 'bank']),
   confirmed: z.boolean().refine(Boolean),
 })
 export type Input = z.infer<typeof schema>
-export type Receipt = { lease: string; total: number; first: string }
+export type Receipt = {
+  lease: string
+  total: number
+  deposit: number
+  rent: number
+  first: string
+}

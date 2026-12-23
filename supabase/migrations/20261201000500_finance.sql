@@ -6,12 +6,13 @@ create table opening_balances (
 );
 create table deposits (
  id uuid primary key default gen_random_uuid(), lease_id uuid not null references leases,
- kind text not null, amount bigint not null check(amount>0), occurred_at timestamptz not null,
+ kind text not null check(kind in ('opening','receipt','refund','offset','retain')), amount bigint not null check(amount>0), occurred_at timestamptz not null,
  receipt_group_ref uuid, reason text
 );
 create table payments (
  id uuid primary key default gen_random_uuid(), lease_id uuid not null references leases,
- amount bigint not null check(amount>0), kind text not null, method text not null,
+ amount bigint not null check(amount>0), kind text not null check(kind in ('receipt','refund','credit_apply','reversal')),
+ method text not null check(method in ('cash','bank','deposit_offset')),
  received_at timestamptz not null, provider text, external_ref text, receipt_group_ref uuid,
  deposit_id uuid unique references deposits, reverses_id uuid unique references payments,
  unique(provider,external_ref)

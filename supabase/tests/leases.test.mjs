@@ -44,7 +44,9 @@ before(async () => {
   tenantToken = await login(tenant, 'tenant')
   uid = JSON.parse(claims(token)).sub
   rooms = await rpc(owner, 'get_room_overview')
-  assert.equal(rooms.length, 50)
+  assert.equal(rooms.length, 51)
+  assert.equal(rooms.at(-1).kind, 'waiting')
+  assert.equal(rooms.at(-1).code, null)
   for (const c of [a, b]) {
     await c.query("select set_config('request.jwt.claims',$1,false)", [
       claims(token),
@@ -55,11 +57,11 @@ before(async () => {
 after(async () => Promise.all([a, b, db].map((c) => c.end())))
 
 // Hold the first transaction until the independent backend really waits.
-async function race(sql, left, right) {
+async function race(sql, left, right, secondSql = sql) {
   await a.query('begin')
   try {
     const winner = (await a.query(sql, left)).rows[0].result
-    const loser = b.query(sql, right).then(
+    const loser = b.query(secondSql, right).then(
       (r) => r.rows[0].result,
       (e) => e,
     )
@@ -300,7 +302,7 @@ test('T04 RLS, cross-lease, revoked access and old Auth session', async () => {
   ])
 })
 test('Reject wrong holds, convert the matching reservation atomically', async () => {
-  const p = input('5')
+  const p = { ...input('5'), method: 'bank' }
   const hold = await one(
     `with r as (insert into motel.requests(name,state) values('Khách thử','invited') returning id)
  insert into motel.holds(request_id,room_id,state,expires_at) select id,$1,'active',now()+interval '1 hour' from r returning id`,
@@ -331,6 +333,97 @@ test('Reject wrong holds, convert the matching reservation atomically', async ()
     'converted',
   )
 })
+test('Review: checked enums and first actual reading baseline', async () => {
+  const invalid = [
+    ['payments', 'kind', 'bad', 'kind'],
+    ['payments', 'method', 'bad', 'method'],
+    ['deposits', 'kind', 'bad', 'kind'],
+    ['invoices', 'state', 'bad', 'state'],
+    ['readings', 'source', 'bad', 'source'],
+  ]
+  for (const [table, column, value, constraint] of invalid) {
+    const result = assert.rejects(
+      db.query('update motel.' + table + ' set ' + column + '=$1', [value]),
+      { code: '23514', constraint: table + '_' + constraint + '_check' },
+    )
+    await result
+  }
+  const baseline = (
+    await db.query(
+      `select m.kind,r.segment_no,r.start_actual::float8 as start,r.end_actual as ending,r.source
+ from motel.readings r join motel.meters m on m.id=r.meter_id where r.period_id=$1 order by m.kind`,
+      [first.period],
+    )
+  ).rows
+  assert.deepEqual(baseline, [
+    {
+      kind: 'electricity',
+      segment_no: 1,
+      start: 12,
+      ending: null,
+      source: 'handover',
+    },
+    {
+      kind: 'water',
+      segment_no: 1,
+      start: 0,
+      ending: null,
+      source: 'handover',
+    },
+  ])
+  await assert.rejects(
+    db.query(
+      "update motel.readings set source='estimate' where meter_id in (select id from motel.meters where kind='electricity')",
+    ),
+    /invalid_meter/,
+  )
+  await assert.rejects(
+    db.query('update motel.readings set end_actual=1 where period_id=$1', [
+      first.period,
+    ]),
+    { code: '23514' },
+  )
+  const bank = (
+    await one(
+      "select method from motel.payments join motel.leases on leases.id=payments.lease_id join motel.rooms on rooms.id=leases.room_id where rooms.code='5'",
+    )
+  ).method
+  assert.equal(bank, 'bank')
+  const rate = await one(
+    'select rent::int,electric_price::int,water_price::int,internet_unit_price::int,internet_lines,fixed_fee::int from motel.lease_rates where lease_id=$1',
+    [first.lease],
+  )
+  const catalog = rooms.find((r) => r.code === '1.7A')
+  assert.deepEqual(rate, {
+    rent: catalog.rent,
+    electric_price: catalog.defaults.electricPrice,
+    water_price: catalog.defaults.waterPrice,
+    internet_unit_price: catalog.defaults.internetPrice,
+    internet_lines: catalog.defaults.lines,
+    fixed_fee: catalog.defaults.fixed,
+  })
+})
+
+test('Review: reconcile committed and missing commands without allowing a late write', async () => {
+  const statement =
+    "select public.reconcile_mt02_command('open_lease',$1) result"
+  const k = uuid()
+  const [result, recovery] = await race(open, [k, input('8A')], [k], statement)
+  assert.deepEqual(recovery, { committed: true, result })
+  const absent = uuid()
+  assert.deepEqual(
+    await rpc(owner, 'reconcile_mt02_command', { op: 'open_lease', k: absent }),
+    { committed: false, result: null },
+  )
+  await assert.rejects(
+    rpc(owner, 'open_lease', { k: absent, p: input('6') }),
+    /request_conflict/,
+  )
+  assert(
+    (await tenant.rpc('reconcile_mt02_command', { op: 'open_lease', k })).error,
+  )
+})
+
 test('FK, overlap, representative, meter and allocation guards', async () => {
   const lid = first.lease
   const bad = async (sql, pattern) =>

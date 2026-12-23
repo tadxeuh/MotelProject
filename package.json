@@ -7,13 +7,20 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
     "test": "vitest run src",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "dev:integration": "vite --mode integration --host 127.0.0.1 --port 5176 --strictPort",
+    "test:db": "node --test supabase/tests/leases.test.mjs",
+    "test:integration": "node supabase/tests/integration.mjs"
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.26",
+    "@supabase/supabase-js": "^2.121.0",
     "@tanstack/react-query": "^5.90.0",
     "lucide-react": "^0.577.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "react-hook-form": "^7.94.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.58",
@@ -22,6 +29,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^5",
+    "pg": "^8.23.1",
+    "supabase": "^3.8.0",
     "tailwindcss": "^4",
     "typescript": "^5.9",
     "vite": "^7",

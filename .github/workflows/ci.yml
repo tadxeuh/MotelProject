@@ -30,7 +30,15 @@ jobs:
       - run: node tools/brief.mjs --check
       - run: node --test tools/brief.test.mjs
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e -- --reporter=list,html
+      - name: Start isolated Supabase
+        env:
+          SUPABASE_TELEMETRY_DISABLED: '1'
+        run: npx supabase start > /dev/null
+      - name: Database and Auth regression
+        run: |
+          set -o pipefail
+          npm run test:db | tee sql-results.txt
+      - run: npm run test:integration -- --reporter=list,html
         env:
           PLAYWRIGHT_HTML_OPEN: never
       - name: Verify review evidence
@@ -39,10 +47,16 @@ jobs:
           for name in 360 390 1440 room-map search-filter empty error full-map readings; do
             test -s test-results/*/"$name.png"
           done
+          for width in 360 390 1440; do
+            for step in members rates confirm receipt; do
+              test -s test-results/*/"move-in-$width-$step.png"
+            done
+          done
       - uses: actions/upload-artifact@v6
         with:
           name: review-${{ github.event.pull_request.head.sha }}
           path: |
+            sql-results.txt
             test-results/**/*.png
             playwright-report/
           retention-days: 7

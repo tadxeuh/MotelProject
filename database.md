@@ -167,7 +167,7 @@ Cấu hình một nhà trọ có thể giữ tĩnh ở MVP. Nếu chủ cần s�
 | invoices | period_id FK periods, revision int, number text U, state, issued_at, received_at?, receipt_source?, due_on?, charge_total, prior_balance_snapshot, paid_snapshot, template_version, replaces_id? U FK invoices, reason? | U(period_id, revision). Một phiên bản issued mỗi kỳ. Các phiên bản cũ superseded hoặc void giữ nguyên số liệu |
 | invoice_lines | invoice_id FK invoices, seq int, kind, label, quantity numeric, unit_price, amount, reading_id? FK readings, basis_snapshot jsonb? | U(invoice_id, seq). Tiền phòng, điện, nước, Internet, cố định, khác, điều chỉnh. Giảm trừ phải có căn cứ. Chốt số cũ/mới và nhãn ước tính |
 
-Đoạn import_anchor dùng segment_no = 0, các đoạn vận hành dùng số dương. Khi nhận phòng, ghi số bàn giao vào mốc bắt đầu của đoạn đầu. Đoạn nháp có thể thiếu số mới. Không lấy 0 thay cho số chưa biết. Lần đổi đồng hồ giữ hai đoạn riêng, không trừ giữa hai thiết bị. Sau chốt, điều chỉnh bằng phiên bản mới, không sửa nội dung bản cũ.
+Đoạn import_anchor dùng segment_no = 0, các đoạn vận hành dùng số dương. Khi nhận phòng, lưu `handover` tại `move_in`, segment_no = 1. Lấy `start_actual` của đúng đồng hồ làm mốc cho lần đo thực đầu tiên, kể cả 0. Bản ghi bàn giao để trống `end_actual` và không biểu thị tiêu thụ. Đoạn nháp có thể thiếu số mới. Không lấy 0 thay cho số chưa biết. Lần đổi đồng hồ giữ hai đoạn riêng, không trừ giữa hai thiết bị. Sau chốt, điều chỉnh bằng phiên bản mới, không sửa nội dung bản cũ.
 
 ### C · Thu tiền, gửi tin và lịch sử
 
@@ -176,7 +176,7 @@ Cấu hình một nhà trọ có thể giữ tĩnh ở MVP. Nếu chủ cần s�
 | opening_balances | lease_id U FK leases, as_of_date, amount_signed, source_ref U, verified_at, basis jsonb | B mở sổ một lần. Dương là nợ, âm là dư. Tách cọc. Không phát hành hay tính doanh thu mới |
 | payments | lease_id FK leases, amount, kind, method, received_at, provider?, external_ref?, receipt_group_ref?, deposit_id? U FK deposits, reverses_id? U FK payments | amount dương, kind receipt, refund, credit_apply hoặc reversal. method cash, bank, deposit_offset. Một mã ngân hàng xác minh chỉ ghi một lần |
 | allocations | payment_id FK payments, period_id? FK periods, invoice_id? FK invoices, opening_id? FK opening_balances, amount, applied_at | Đích XOR theo ERD C. Cùng đợt, đúng phiên bản khi phân bổ. Tổng không vượt nguồn. Xem mục 6 |
-| deposits | lease_id FK leases, kind, amount, occurred_at, receipt_group_ref?, reason | opening, nhận, hoàn, bù nợ, giữ lại có lý do. Số dư cọc không âm. Bù nợ tạo đúng một payment liên kết trong cùng giao dịch |
+| deposits | lease_id FK leases, kind, amount, occurred_at, receipt_group_ref?, reason | opening, receipt (nhận), refund (hoàn), offset (bù nợ), retain (giữ lại có lý do). Số dư cọc không âm. Bù nợ tạo đúng một payment liên kết trong cùng giao dịch |
 | command_keys | actor_id FK profiles, action, request_key uuid, payload_fingerprint, result_ref | U(actor_id, action, request_key). Lưu kết quả tối thiểu, không lưu dữ liệu hồ sơ thô |
 | audit_events | actor_id? FK profiles, action, entity_type, entity_id uuid, reason?, request_key?, occurred_at | Chỉ thêm. Tham chiếu đa loại được kiểm tra trong hàm ghi. Không sao chép thông tin nhạy cảm |
 | outbox | invoice_id FK invoices, recipient_ref, channel, message_kind, state, attempts, next_attempt_at?, provider_ref? | Sau MVP. U(invoice_id, recipient_ref, channel, loại tin) với trường loại tin message_kind. Kiểm tra quyền và số liên hệ trước gửi |

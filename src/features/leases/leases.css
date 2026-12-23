@@ -1,0 +1,53 @@
+.leases {
+  max-width: 680px;
+  padding-top: 16px;
+}
+.leases .heading {
+  margin: 0 0 16px;
+}
+.leases label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  margin-top: 16px;
+}
+.leases input:not([type='checkbox']),
+.leases textarea {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+  font-size: 1rem;
+  font-weight: 400;
+  border: 1px solid #9fb4ac;
+  border-radius: 10px;
+  padding: 10px;
+  background: #fbfdfb;
+}
+.leases input[type='checkbox'] {
+  width: 22px;
+  vertical-align: middle;
+  accent-color: var(--color-brand);
+}
+.leases button {
+  min-width: 44px;
+}
+.leases [role='alert'] {
+  color: var(--color-error);
+}
+.leases .tiles {
+  margin-top: 8px;
+  grid-template-columns: repeat(3, 1fr);
+}
+.leases .tiles button {
+  display: grid;
+  justify-items: center;
+}
+.leases .tiles button:disabled {
+  background: #eee;
+  color: var(--color-muted);
+}
+@media (min-width: 500px) {
+  .leases .tiles {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}

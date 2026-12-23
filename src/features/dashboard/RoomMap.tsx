@@ -1,3 +1,4 @@
+import RoomTile from '../../components/RoomTile'
 import { useState } from 'react'
 import { Search, ChevronDown } from 'lucide-react'
 import type { Dashboard } from './dashboard.api'
@@ -143,10 +144,12 @@ export default function RoomMap({
                         : r.reading
                     const due = finance?.overdueRooms.has(r.code)
                     return (
-                      <button
+                      <RoomTile
                         key={r.code}
-                        aria-label={'Phòng ' + r.code}
-                        data-state={flag}
+                        label={'Phòng ' + r.code}
+                        status={flag}
+                        code={r.code}
+                        overdue={due}
                         onClick={() =>
                           detail(
                             'Phòng ' + r.code,
@@ -166,11 +169,7 @@ export default function RoomMap({
                               .join(' · '),
                           )
                         }
-                      >
-                        <b>{r.code}</b>
-                        <span>{flag}</span>
-                        {due && <span className="debt-badge">Quá hạn</span>}
-                      </button>
+                      />
                     )
                   })}
               </div>

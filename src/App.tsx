@@ -1,7 +1,11 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { demo, startSession, endSession } from './features/session/mockSession'
 import DashboardPage from './features/dashboard/DashboardPage'
+const LocalOwner =
+  import.meta.env.DEV && import.meta.env.MODE === 'integration'
+    ? lazy(() => import('./features/leases/LocalOwner'))
+    : null
 const params = new URLSearchParams(location.search)
 const scenario = params.get('case')
 export default function App() {
@@ -9,6 +13,12 @@ export default function App() {
   const [session, setSession] = useState(() =>
     params.has('invalid') ? null : startSession(),
   )
+  if (LocalOwner)
+    return (
+      <Suspense fallback={<p>Đang mở phiên…</p>}>
+        <LocalOwner />
+      </Suspense>
+    )
   if (!demo || session?.role !== 'owner')
     return (
       <main className="panel mx-auto mt-16 max-w-sm text-center">

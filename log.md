@@ -8,7 +8,7 @@
 |---|---|---|---|---|---|---|---|
 | MT-00 | Duyệt UI, dữ liệu, kiến trúc và hướng dẫn AI | Q1 | - | - | S1 S2 S3 S4 S5 | - | Đã rà soát tài liệu |
 | MT-01 | Nền web, phiên chủ và Dashboard thử | MT-00 Q1 | F00 | R1 | S1 S2 | T01 T02 | Chủ đã nghiệm thu, merge 087b6f0 |
-| MT-02 | Nhận phòng, move_in và lịch regular | MT-01 Q2 Q3 | F01 F02 | R2 R5 | S1 S2 S3 S4 | T03 T04 T15 T25 T26 | Chưa triển khai |
+| MT-02 | Nhận phòng, move_in và lịch regular | MT-01 Q2 Q3 | F01 F02 | R2 R5 | S1 S2 S3 S4 | T03 T04 T15 T25 T26 | Bản tích hợp local, chờ chủ rà soát |
 | MT-03 | Một phòng từ số thực đến thu tiền | MT-02 Q3 | F02 F03 F04 F05 | R2 R3 R4 R5 | S1 S4 | T05 T06 T16 T25 T27 T29 T30 T34 | Chưa triển khai |
 | MT-04 | Ghi liên tục, đối soát tạm tính | MT-03 Q3 | F02 F03 | R3 | S1 S4 | T07 T08 T19 T21 T22 T23 T24 T26 T28 T33 | Chưa triển khai |
 | MT-05 | Xuất nhóm và chia sẻ riêng | MT-04 Q3 | F04 | R4 R7 | S1 S3 S4 | T09 T10 T20 T27 T34 | Chưa triển khai |
@@ -95,6 +95,7 @@ Trạng thái thử gồm Chưa chạy, Bị chặn, Không đạt, Đạt có b
 
 MT-00 | Đã rà soát thiết kế, chưa triển khai sản phẩm. Chờ chủ giao nhiệm vụ triển khai riêng.
 MT-01 | Chủ đã nghiệm thu M01, PR #1 squash merge vào main tại 087b6f0. Bản thử npm run dev dùng dữ liệu giả. Hồi quy T01–02 khi tích hợp, giữ production tắt demo. Chưa triển khai thật.
+MT-02 | Supabase local cô lập, dữ liệu thử mới. Sau npx supabase start chạy npm run test:db rồi npm run test:integration. Kiểm T03, T15, T26, quyền T04 và chứng từ/lịch T25. Còn PDF, đổi khách hoàn chỉnh và phát hành regular ở các MT sau. Đã bổ sung CHECK, mốc bàn giao, sơ đồ 51 vị trí và đối chiếu kết quả khi vào lại. Chưa nghiệm thu hay triển khai thật.
 
 Giữ tối đa một dòng hiện hành cho mỗi MT. Trong lần bàn giao thay dòng có cùng mã, không chép lại lịch sử.
 

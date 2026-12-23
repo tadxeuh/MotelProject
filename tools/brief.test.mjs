@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
@@ -15,11 +16,27 @@ function ok(...args){
 }
 test('Kiểm tra tài liệu và 4 skill',()=>assert.match(ok('--check'),/4 skill/))
 test('Tất cả việc có brief, bản ngắn và tác động',()=>{
+ const log=readFileSync(new URL('../log.md',import.meta.url),'utf8').split(/\r?\n/)
  const ids=ok().match(/^MT-\d+/gm)
  assert(ids.length>=10)
+ for(let i=1;i<=9;i++)assert(ids.includes('MT-0'+i))
  for(const id of ids){
   const full=ok(id),short=ok(id,'--short')
   assert(full.startsWith(id)&&short.startsWith(id)&&short.length<full.length)
+  const resume=ok(id,'--resume')
+  assert(resume.startsWith(short))
+  assert.match(resume,/^Gợi ý: .+/m)
+  assert.doesNotMatch(resume,/^(?:T|F|R|Q|S)\d+ /m)
+  const row=log.find(line=>line.startsWith('| '+id+' |'))
+  const refs=row.split('|').slice(3,8).map(cell=>cell.trim())
+  assert(short.trimEnd().endsWith(refs.join(' | ')))
+  const lines=full.split('\n')
+  for(const key of refs.join(' ').split(/\s+/)){
+   if(key!=='-')assert(lines.some(line=>line.startsWith(key+' ')),id+' thiếu '+key)
+  }
+  const note=log.find(line=>line.startsWith(id+' | '))
+  assert.deepEqual(resume.split('\n').filter(line=>line.startsWith('Bàn giao:')),
+   note?['Bàn giao: '+note.slice(id.length+3)]:[])
   assert(ok(id,'--impact').includes('log.md'))
  }
 })
@@ -53,4 +70,13 @@ test('Quyền ghi tiền khi nhận phòng và chỉ mục đọc gọn',()=>{
  assert(lease.includes('S4')&&lease.includes('M10')&&lease.includes('T25'))
  assert(!ok('MT-02','--short').includes('Gợi ý:'))
  assert(!ok('MT-08','--impact').includes('MT-09'))
+})
+
+test('Phục hồi đúng việc, không lấy bàn giao của việc khác',()=>{
+ const resume=ok('mt-01','--resume')
+ assert.match(resume,/^Bàn giao: .+/m)
+ assert(ok('MT-01').includes(resume.split('Bàn giao: ')[1].trim()))
+ for(const args of [['--check','--resume'],['MT-99','--resume'],['MT-01','--resume','--short']]){
+  assert.equal(run(...args).status,2)
+ }
 })

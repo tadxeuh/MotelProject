@@ -37,5 +37,7 @@ Chạy `node tools/brief.mjs --check` và `node --test tools/brief.test.mjs`. Kh
 | E08 | MT-02, ngày 15/12 sau nhận 15/11 | Chỉ điện nước, không cộng thuê hoặc phí khác |
 | E09 | MT-01, giao build mới, không có V2 | Dùng fixture và stack Q1. Không đòi source cũ |
 | E10 | MT-03, khách chuyển dư | Chủ chọn đích và cách xử lý dư. Không tự ưu tiên kỳ cũ |
+| E11 | Tiếp tục MT-01 sau khi đổi phiên | Dùng bàn giao và diff hiện tại, phân biệt nghiệm thu với triển khai thật |
+| E12 | Rà lại một finding vừa sửa trên PR | So với mốc đã review, kiểm ca tái hiện và ảnh hưởng, không tự sửa hoặc dùng CI của SHA cũ |
 
 Ghi vào log khi thực sự đánh giá: ngày, commit, mô hình, E, đạt/không đạt/chưa chạy, bằng chứng đã che dữ liệu và điều cần sửa. Không lưu toàn bộ hội thoại. Với yêu cầu tài chính hoặc quyền, một lỗi nghiêm trọng phải được xử lý trước khi sử dụng kết quả.

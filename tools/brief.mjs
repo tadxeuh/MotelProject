@@ -3,14 +3,25 @@ import {readFileSync,existsSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {dirname,resolve} from 'node:path'
 import assert from 'node:assert/strict'
+const [, , raw, mode, ...extra]=process.argv
+const arg=raw?.toUpperCase()
+if(extra.length || (mode && (!/^MT-\d{2}$/.test(arg)||!['--short','--resume','--impact'].includes(mode)))){
+ console.error('Dùng MT-xx với --short, --resume hoặc --impact, hay --check riêng.');process.exit(2)
+}
 const root=dirname(dirname(fileURLToPath(import.meta.url)))
-const read=f=>readFileSync(resolve(root,f),'utf8').replaceAll('\r','')
+// Share a single snapshot per invocation, including the link checks.
+const files=new Map()
+function read(f){
+ if(!files.has(f))files.set(f,readFileSync(resolve(root,f),'utf8').replaceAll('\r',''))
+ return files.get(f)
+}
 const skills=['plan','implement','review'].map(x=>'.agents/skills/motel-'+x+'/SKILL.md')
 skills.push('.agents/skills/ponytail/SKILL.md')
 const docs=['README.md','AGENTS.md','PRD.md','architecture.md','architecture-essential.md','security.md','flows.md','log.md','evals.md','ui-ux.md','database.md',...skills]
 const map=new Map(),tasks=[],handoff=new Map()
 function put(k,v){assert(!map.has(k),'Mã lặp '+k);map.set(k,v)}
-for(const f of ['log.md','flows.md','PRD.md','security.md']){
+const sources=arg&&!mode?['log.md','flows.md','PRD.md','security.md']:['log.md']
+for(const f of sources){
  for(const line of read(f).split('\n')){
   const cells=line.split('|').slice(1,-1).map(s=>s.trim())
   const k=cells[0]
@@ -38,10 +49,9 @@ const pointers={
  'MT-09':'database.md §9–10 · architecture.md §4'
 }
 const entries=s=>s==='-'?[]:s.split(/ +/)
-const [, , raw, mode, ...extra]=process.argv
-const arg=raw?.toUpperCase()
-if(extra.length || (mode && (!/^MT-\d{2}$/.test(arg)||!['--short','--impact'].includes(mode)))){
- console.error('Dùng MT-xx với --short hoặc --impact, hay --check riêng.');process.exit(2)
+function printContext(arg){
+  console.log('Gợi ý:',pointers[arg])
+  if(handoff.has(arg))console.log('Bàn giao:',handoff.get(arg))
 }
 function impact(id){
  const found=new Set([id])
@@ -107,8 +117,9 @@ if(arg==='--CHECK'){
  if(!t){console.error('Mã chưa có. Chạy node tools/brief.mjs để xem danh sách.');process.exitCode=2}
  else{
   console.log(arg,t[1],'·',t[7])
-  if(mode==='--short'){
+  if(mode==='--short'||mode==='--resume'){
    console.log('Cần / Luồng / Quy tắc / Quyền / Thử:',t.slice(2,7).join(' | '))
+   if(mode==='--resume')printContext(arg)
   }else if(mode==='--impact'){
    console.log('Cần trước:',t[2])
    console.log('Việc phụ thuộc trực tiếp và gián tiếp:',impact(arg).join(' ')||'—')
@@ -118,8 +129,7 @@ if(arg==='--CHECK'){
    assert(map.has(k),'Thiếu '+k)
    console.log(k,map.get(k))
   }
-  console.log('Gợi ý:',pointers[arg])
-  if(handoff.has(arg))console.log('Bàn giao:',handoff.get(arg))
+  printContext(arg)
   console.log('S chỉ là mục lục. Đọc mục tương ứng trong security.md trước khi đổi quyền, tiền hoặc file.')
   }
  }

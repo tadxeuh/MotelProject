@@ -1,3 +1,4 @@
+import BillingRoom, { type BillingCommand } from '../billing/BillingRoom'
 import RoomTile from '../../components/RoomTile'
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -56,14 +57,25 @@ export default function LocalOwner() {
   )
 }
 
-type Command = {
-  name: 'open_lease' | 'update_lease_members' | 'ensure_period'
-  args: Record<string, unknown>
-}
+type Command =
+  | BillingCommand
+  | {
+      name: 'open_lease' | 'update_lease_members' | 'ensure_period'
+      args: Record<string, unknown>
+    }
 const actions = {
   open_lease: 'open_lease',
   update_lease_members: 'members',
   ensure_period: 'ensure',
+  save_reading: 'reading',
+  save_draft_charges: 'draft_charges',
+  issue_invoice: 'issue',
+  mark_received: 'received',
+  record_payment: 'receipt',
+  apply_credit: 'credit',
+  refund_credit: 'refund',
+  reverse_payment: 'reverse',
+  revise_invoice: 'revise',
 } as const
 
 function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
@@ -99,7 +111,7 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
         k,
       })
       if (error) throw error
-      await client.invalidateQueries({ queryKey })
+      await client.invalidateQueries({ queryKey: ['integration', owner] })
       localStorage.removeItem(pendingStorage)
       setRecovery(null)
       if (op === 'open_lease' && data.committed) setReceipt(data.result)
@@ -143,18 +155,46 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
       intent.current = null
       setUnknown(false)
       if (error) {
+        await client.invalidateQueries({ queryKey: ['integration', owner] })
         notify(
           error.message === 'hold_conflict' ||
             error.message === 'room_unavailable'
             ? 'Phòng đã thay đổi. Quay về danh sách để kiểm tra.'
-            : 'Không thể lưu. Kiểm tra quyền, mốc bàn giao, ngày và số tiền.',
+            : ((
+                {
+                  stale_draft: 'Nháp đã đổi. Kiểm tra lại số mới nhất.',
+                  reconcile_baseline:
+                    'Cần đối chiếu mốc, đơn giá hoặc kỳ trước.',
+                  reading_decreased: 'Chỉ số mới nhỏ hơn mốc cũ.',
+                  missing_readings: 'Cần đủ số điện và nước.',
+                  duplicate_rent_warning:
+                    'Đối chiếu tiền tháng đầu để tránh thu trùng.',
+                  stale_invoice:
+                    'Phiếu đã đổi phiên bản. Kiểm tra lại phân bổ.',
+                  credit_unavailable:
+                    'Dư khả dụng không đủ hoặc giao dịch đã được sử dụng.',
+                  invalid_allocation:
+                    'Số phân bổ vượt số thu hoặc dư của đích.',
+                  bank_reference_required: 'Nhập mã giao dịch đã đối chiếu.',
+                  reauth_required: 'Cần xác thực lại.',
+                } as Record<string, string>
+              )[error.message] ??
+                (error.code === '23505'
+                  ? 'Giao dịch hoặc mã chuyển khoản đã tồn tại.'
+                  : 'Không thể lưu. Kiểm tra quyền, mốc, ngày và số tiền.')),
         )
         return
       }
       if (name === 'open_lease') setReceipt(data)
       else
-        notify(name === 'ensure_period' ? 'Đã mở lượt ghi.' : 'Đã lưu người ở.')
-      await client.invalidateQueries({ queryKey })
+        notify(
+          name === 'ensure_period'
+            ? 'Đã mở lượt ghi.'
+            : name === 'update_lease_members'
+              ? 'Đã lưu người ở.'
+              : 'Đã lưu thao tác.',
+        )
+      await client.invalidateQueries({ queryKey: ['integration', owner] })
     } catch {
       setUnknown(true)
     } finally {
@@ -264,7 +304,7 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                 <p>Cọc riêng · {money(receipt.deposit)}</p>
                 <p>Tháng đầu · {money(receipt.rent)}</p>
                 <b>Tổng nhận {money(receipt.total)}</b>
-                <p>Kỳ đầu {dateLabel(receipt.first)} · Chỉ điện nước</p>
+                <p>Kỳ đầu {dateLabel(receipt.first)} · Tiền phòng mặc định 0</p>
               </>
             ) : room?.lease ? (
               <>
@@ -320,6 +360,12 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                     Mở lượt ghi · {dateLabel(room.next)}
                   </button>
                 )}
+                <BillingRoom
+                  owner={owner}
+                  room={room}
+                  submit={submit}
+                  locked={locked}
+                />
               </>
             ) : (
               room && (

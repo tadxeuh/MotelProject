@@ -17,7 +17,7 @@ Một cơ sở cho thuê theo tháng. React + Vite + TypeScript phục vụ giao
 ## Một vòng vận hành
 
 1. Chủ mở Tổng quan. Danh mục phòng tồn tại độc lập với phiếu. Tải lỗi phải có nút thử lại.
-2. Nhận khách tạo move_in. Cọc tách khỏi tiền tháng đầu. Phiếu regular đầu chỉ điện nước. Phiếu sau thu tháng vừa ở. Mở kỳ để ghi chỉ bổ sung dòng thiếu. Đổi khách tạo đợt mới.
+2. Nhận khách tạo move_in. Cọc tách khỏi tiền tháng đầu. Phiếu regular đầu mặc định 0 tiền phòng, tính điện nước và dịch vụ áp dụng. Phiếu sau thu tháng vừa ở. Mở kỳ để ghi chỉ bổ sung dòng thiếu. Đổi khách tạo đợt mới.
 3. Lọc từ ngày xuất phiếu theo [dữ liệu](database.md), đi 8 chặng theo [giao diện](ui-ux.md). Bỏ phòng chờ. Ghi số, phân biệt nước thật và tạm. Chỉ chuyển phòng sau khi lưu thành công.
 4. Chọn nhóm nháp. Mỗi phiếu được chốt riêng theo phiên bản. Thử lại phòng lỗi, không nhân đôi phòng thành công.
 5. Hạn 7 ngày từ lúc nhận. Chủ chọn kỳ và xử lý dư từng lần. Nợ cũ hiển thị để đối chiếu, không cộng lại thành doanh thu. Tiền cọc theo sổ riêng.

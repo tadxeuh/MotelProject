@@ -9,7 +9,7 @@ Phạm vi MT-00. Thiết kế logic cho Supabase PostgreSQL. Chưa có migration
 
 | # | Bằng chứng từ Sheet | Quyết định thiết kế |
 |---|---|---|
-| 1 | Master List H,W theo ngày hợp đồng. BILLING H11 lấy K theo kỳ, tên và phòng. F11 mẫu là 2 nhưng H11 không nhân theo F11 | Nhận phòng thu cọc 2.500.000 đ và tiền tháng đầu 2.500.000 đ theo ví dụ chủ xác nhận. Phiếu điện nước đầu không thu lại tiền tháng đầu. Xem lịch mẫu bên dưới |
+| 1 | Master List H,W theo ngày hợp đồng. BILLING H11 lấy K theo kỳ, tên và phòng. F11 mẫu là 2 nhưng H11 không nhân theo F11 | Nhận phòng thu cọc 2.500.000 đ và tiền tháng đầu 2.500.000 đ theo ví dụ chủ xác nhận. Phiếu định kỳ đầu mặc định 0 tiền phòng, tính điện nước và dịch vụ áp dụng. Xem lịch mẫu bên dưới |
 | 2 | W dùng DATE theo ngày của H | Chủ chọn tràn ngày sang tháng sau. Giữ tháng danh nghĩa và ngày gốc riêng |
 | 3 | HĐDV dòng 33 ghi 7 ngày từ nhận. AD đếm từ Y, BILLING dùng TODAY() | Chủ chọn 7 ngày từ ngày nhận. Ngày phát hành phải lưu cố định. Mốc 10 ngày trong HĐDV 65–66 không tự đóng đợt |
 | 4 | Không thấy công thức lấy trung bình trong mẫu cột N,O | Dùng tối đa 3 kỳ thực đủ tháng gần nhất cùng đợt và đồng hồ. Có 1–2 kỳ dùng số có sẵn. Không có thì chủ nhập tay |
@@ -25,11 +25,11 @@ Phạm vi MT-00. Thiết kế logic cho Supabase PostgreSQL. Chưa có migration
 | Mốc | Khoản thu | Khoảng tiền phòng |
 |---|---|---|
 | 15/11 nhận phòng | Cọc 2.500.000 + tháng đầu 2.500.000 = 5.000.000 đ. Chốt số đầu | 15/11 đến trước 15/12 |
-| 15/12 phiếu định kỳ đầu | Chỉ điện và nước, không tự thêm tiền phòng, Internet hoặc phí khác | Trống, vì tháng đầu đã thu |
+| 15/12 phiếu định kỳ đầu | Tiền phòng mặc định 0. Điện nước và dịch vụ theo thỏa thuận | Trống, vì tháng đầu đã thu |
 | 15/01 phiếu định kỳ thứ hai | Tiền phòng tháng vừa ở và điện nước theo mốc thực. Dịch vụ theo thỏa thuận | 15/12 đến trước 15/01 |
 | 15/02 nếu tiếp tục ở | Thu tháng vừa qua cùng điện nước và dịch vụ áp dụng | 15/01 đến trước 15/02 |
 
-Chỉ tháng đầu thu trước. Từ phiếu định kỳ thứ hai thu tiền thuê cho tháng đã ở, không thu trước tháng kế. Xác định phiếu đầu theo lịch gốc của đợt, không theo số phiếu có trong app. Ghi trễ không dời khoảng thuê. Kiểm thử khách rời 05/01 sau phiếu 15/12 thì khoảng 15/12–05/01 là kỳ lẻ, không cộng tiền phòng, chỉ quyết toán khoản thực tế và cọc.
+Chỉ tháng đầu thu trước. Từ phiếu định kỳ thứ hai thu tiền thuê cho tháng đã ở, không thu trước tháng kế. Xác định phiếu đầu theo lịch gốc của đợt, không theo số phiếu có trong app. Ghi trễ không dời khoảng thuê. Điều chỉnh tiền phòng từng kỳ cần lý do, giữ nguyên đơn giá hợp đồng. Khi bổ sung tiền phòng vào kỳ đầu, chủ xác nhận đã đối chiếu để tránh thu trùng. Kiểm thử khách rời 05/01 sau phiếu 15/12 thì khoảng 15/12–05/01 là kỳ lẻ, không cộng tiền phòng, chỉ quyết toán khoản thực tế và cọc.
 
 Đề xuất rent_covered_until lưu mốc kết thúc khoảng thuê đã thu trước khi mở đợt hoặc chuyển nguồn. Không coi đây là số dư tài chính. Khi tính tiền phòng, so với các khoảng đã lập phiếu hiệu lực. Hai đầu rent_from, rent_to cùng trống nếu phiếu chỉ có điện nước. Nếu có tiền thuê, cả hai bắt buộc và rent_to lớn hơn rent_from. Cấm ghi trùng khoảng trong cùng đợt, kể cả lúc quyết toán. Ví dụ 2.500.000 đ tiền phòng không thay thế đơn giá từng đợt trong K.
 
@@ -38,7 +38,7 @@ Chỉ tháng đầu thu trước. Từ phiếu định kỳ thứ hai thu tiền
 - billing_month là ngày 01 của tháng danh nghĩa. scheduled_on = billing_month + (bill_day − 1) ngày lịch. Ví dụ ngày gốc 31, kỳ 02/2027 hẹn 03/03, kỳ 03/2027 hẹn 31/03. Kỳ 02/2028 hẹn 02/03. Không cộng một tháng vào ngày đã tràn. Không dùng ngày thực ghi làm ngày gốc. Khoảng thuê dạng [rent_from, rent_to), không chồng ngày.
 - Dashboard suy ra cả lịch chưa có dòng. Khi chủ mở lượt ghi, ensure_period bổ sung kỳ thiếu từ kỳ đầu hợp lệ đến các mốc đã tới, kể cả tháng trước bị tràn. Chỉ sau đó lọc theo scheduled_on. Một phòng có thể có hai mốc trong cùng tháng thực. Xem báo cáo không sinh dữ liệu.
 - received_at trên invoices là thời điểm khách nhận phiếu, khác payments.received_at là lúc nhận tiền. Đề xuất chủ xác nhận nhận phiếu thủ công hoặc dùng bằng chứng giao thành công đã duyệt. Gửi đi chưa đủ. Khi chưa nhận, hiện “Chờ xác nhận nhận phiếu”, chưa có hạn, không tính quá hạn. Ghi nhận lần đầu một lần, có audit. Gửi lại cùng phiên bản không đổi hạn.
-- due_on = ngày nhận tại Việt Nam + 7 ngày lịch. Nhận 19/12 thì hết hạn cuối 26/12, từ 27/12 mới trễ nếu còn nợ. Phiếu điều chỉnh cần chủ duyệt cách kế thừa hạn. Không dùng TODAY() khi tải lại bản cũ.
+- due_on = ngày nhận tại Việt Nam + 7 ngày lịch. Nhận 19/12 thì hết hạn cuối 26/12, từ 27/12 mới trễ nếu còn nợ. Phiếu điều chỉnh mặc định giữ ngày nhận và hạn cũ nếu đã nhận. Chủ có thể chọn tính 7 ngày từ ngày khách nhận phiên bản mới. Không dùng TODAY() khi tải lại bản cũ.
 
 ## 1. Đọc trước khi duyệt
 
@@ -167,7 +167,7 @@ Cấu hình một nhà trọ có thể giữ tĩnh ở MVP. Nếu chủ cần s�
 | invoices | period_id FK periods, revision int, number text U, state, issued_at, received_at?, receipt_source?, due_on?, charge_total, prior_balance_snapshot, paid_snapshot, template_version, replaces_id? U FK invoices, reason? | U(period_id, revision). Một phiên bản issued mỗi kỳ. Các phiên bản cũ superseded hoặc void giữ nguyên số liệu |
 | invoice_lines | invoice_id FK invoices, seq int, kind, label, quantity numeric, unit_price, amount, reading_id? FK readings, basis_snapshot jsonb? | U(invoice_id, seq). Tiền phòng, điện, nước, Internet, cố định, khác, điều chỉnh. Giảm trừ phải có căn cứ. Chốt số cũ/mới và nhãn ước tính |
 
-Đoạn import_anchor dùng segment_no = 0, các đoạn vận hành dùng số dương. Khi nhận phòng, lưu `handover` tại `move_in`, segment_no = 1. Lấy `start_actual` của đúng đồng hồ làm mốc cho lần đo thực đầu tiên, kể cả 0. Bản ghi bàn giao để trống `end_actual` và không biểu thị tiêu thụ. Đoạn nháp có thể thiếu số mới. Không lấy 0 thay cho số chưa biết. Lần đổi đồng hồ giữ hai đoạn riêng, không trừ giữa hai thiết bị. Sau chốt, điều chỉnh bằng phiên bản mới, không sửa nội dung bản cũ.
+Đoạn import_anchor dùng segment_no = 0, các đoạn vận hành dùng số dương. Khi nhận phòng, lưu `handover` tại `move_in`, segment_no = 1. Lấy `start_actual` của đúng đồng hồ làm mốc cho lần đo thực đầu tiên, kể cả 0. Bản ghi bàn giao để trống `end_actual` và không biểu thị tiêu thụ. Đồng hồ chạy liên tục theo phòng. Chủ có thể dùng phần nguyên của mốc gần nhất hoặc nhập số thực mới khi nhận khách. Chỉ nhập số nguyên, không làm tròn lên. Dữ liệu lịch sử có phần lẻ được giữ nguyên. Đoạn nháp có thể thiếu số mới. Không lấy 0 thay cho số chưa biết. Lần đổi đồng hồ giữ hai đoạn riêng, không trừ giữa hai thiết bị. Sau chốt, điều chỉnh bằng phiên bản mới, không sửa nội dung bản cũ.
 
 ### C · Thu tiền, gửi tin và lịch sử
 

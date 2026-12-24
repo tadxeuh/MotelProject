@@ -8,8 +8,8 @@
 |---|---|---|---|---|---|---|---|
 | MT-00 | Duyệt UI, dữ liệu, kiến trúc và hướng dẫn AI | Q1 | - | - | S1 S2 S3 S4 S5 | - | Đã rà soát tài liệu |
 | MT-01 | Nền web, phiên chủ và Dashboard thử | MT-00 Q1 | F00 | R1 | S1 S2 | T01 T02 | Chủ đã nghiệm thu, merge 087b6f0 |
-| MT-02 | Nhận phòng, move_in và lịch regular | MT-01 Q2 Q3 | F01 F02 | R2 R5 | S1 S2 S3 S4 | T03 T04 T15 T25 T26 | Bản tích hợp local, chờ chủ rà soát |
-| MT-03 | Một phòng từ số thực đến thu tiền | MT-02 Q3 | F02 F03 F04 F05 | R2 R3 R4 R5 | S1 S4 | T05 T06 T16 T25 T27 T29 T30 T34 | Chưa triển khai |
+| MT-02 | Nhận phòng, move_in và lịch regular | MT-01 Q2 Q3 | F01 F02 | R2 R5 | S1 S2 S3 S4 | T03 T04 T15 T25 T26 | Chủ đã nghiệm thu, merge 51704ab |
+| MT-03 | Một phòng từ số thực đến thu tiền | MT-02 Q3 | F02 F03 F04 F05 | R2 R3 R4 R5 | S1 S4 | T05 T06 T16 T25 T27 T29 T30 T34 | Bản tích hợp local, chờ chủ rà soát |
 | MT-04 | Ghi liên tục, đối soát tạm tính | MT-03 Q3 | F02 F03 | R3 | S1 S4 | T07 T08 T19 T21 T22 T23 T24 T26 T28 T33 | Chưa triển khai |
 | MT-05 | Xuất nhóm và chia sẻ riêng | MT-04 Q3 | F04 | R4 R7 | S1 S3 S4 | T09 T10 T20 T27 T34 | Chưa triển khai |
 | MT-06 | Quyết toán và bàn giao | MT-03 Q3 | F05 F06 | R2 R5 R7 | S1 S2 S4 | T04 T11 T31 T35 | Chưa triển khai |
@@ -53,7 +53,7 @@ Cột cần trước áp dụng khi triển khai thật. Có thể phân tích t
 | T22 | Lượt mẫu 14 phòng trong ui-ux.md, bỏ nhóm A vì chưa đến lịch | Còn 12, 2.6A → 2B. Không ưu tiên trễ vượt tuyến. Khi A đến lịch dùng đủ thứ tự mẫu |
 | T23 | Lịch 31/12. Xem 30/12, 31/12 và 01/01 giờ Việt Nam | Không hiện sớm. Đến hạn hiện đúng một lần. Thiếu nước vẫn ở kỳ tháng 12. Đủ số thì ra khỏi lượt dù chưa thu tiền |
 | T24 | Chỉ lưu điện, thử lại cùng khóa, đổi sang chỉ nước | Không nhân đôi. Điện đã xong không cần nhập lại. Nước chưa có không thành 0. Chặn phát hành khi còn thiếu |
-| T25 | Nhận 15/11, cọc và thuê mỗi khoản 2,5 triệu. Xuất 15/12 và 15/01 | Tổng đầu 5 triệu, cọc riêng. Phiếu 15/12 chỉ điện nước. 15/01 thu thuê 15/12–15/01 đúng một lần và các khoản áp dụng |
+| T25 | Nhận 15/11, cọc và thuê mỗi khoản 2,5 triệu. Xuất 15/12 và 15/01 | Tổng đầu 5 triệu, cọc riêng. Phiếu 15/12 mặc định 0 tiền phòng, áp dụng điện nước và dịch vụ. 15/01 thu thuê 15/12–15/01 đúng một lần và các khoản áp dụng |
 | T26 | Ngày gốc 31, tháng 2 năm 2027 và 2028 | Hẹn 03/03 và 02/03 tương ứng. Tháng danh nghĩa vẫn là 02. Lần kế 31/03 |
 | T27 | Xuất 18/12, khách nhận 19/12, gửi lại 22/12 | Chưa nhận chưa trễ. Hạn hết 26/12. Dư dương trễ từ 27/12. Không đặt lại hạn |
 | T28 | Không có kỳ, một kỳ, rồi ba kỳ 8/9/9 m³ | Nhập tay có lý do, dùng một kỳ, sau đó 8,67 thành 9. Bỏ kỳ tạm và kỳ gộp |
@@ -95,7 +95,9 @@ Trạng thái thử gồm Chưa chạy, Bị chặn, Không đạt, Đạt có b
 
 MT-00 | Đã rà soát thiết kế, chưa triển khai sản phẩm. Chờ chủ giao nhiệm vụ triển khai riêng.
 MT-01 | Chủ đã nghiệm thu M01, PR #1 squash merge vào main tại 087b6f0. Bản thử npm run dev dùng dữ liệu giả. Hồi quy T01–02 khi tích hợp, giữ production tắt demo. Chưa triển khai thật.
-MT-02 | Supabase local cô lập, dữ liệu thử mới. Sau npx supabase start chạy npm run test:db rồi npm run test:integration. Kiểm T03, T15, T26, quyền T04 và chứng từ/lịch T25. Còn PDF, đổi khách hoàn chỉnh và phát hành regular ở các MT sau. Đã bổ sung CHECK, mốc bàn giao, sơ đồ 51 vị trí và đối chiếu kết quả khi vào lại. Chưa nghiệm thu hay triển khai thật.
+MT-02 | Chủ đã nghiệm thu, PR #3 squash merge vào main tại 51704ab. Supabase local, giữ hồi quy Auth, SQL và nhận phòng.
+
+MT-03 | Luồng một phòng qua Supabase local: mốc thực, nháp BILLING, phát hành, PNG/PDF, nhận phiếu và sổ thu. Dùng npm run test:db và npm run test:integration trên DB thử sạch. Chờ chủ rà soát.
 
 Giữ tối đa một dòng hiện hành cho mỗi MT. Trong lần bàn giao thay dòng có cùng mã, không chép lại lịch sử.
 

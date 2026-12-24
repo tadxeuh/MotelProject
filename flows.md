@@ -8,7 +8,7 @@ Mỗi dòng là một lát cắt của business flow đã cung cấp. Các mã c
 | F01 | Nhận phòng → lập đợt, thành viên, giá, mốc thật, chứng từ move_in | Tách cọc và tháng đầu. Không tạo lại khoản thu khi bổ sung người ở hoặc chuyển B |
 | F02 | Xem tổng quan suy ra cả kỳ chưa tạo. Vào lượt ghi mới bổ sung regular còn thiếu | Ngày 01 tháng danh nghĩa cộng ngày hợp đồng trừ 1. Giữ tháng gốc khi tràn. Không bỏ kỳ trước |
 | F03 | Lọc đợt thiếu số tới hạn → 8 chặng → lưu riêng điện/nước hoặc cả hai | Nước tạm theo 1–3 kỳ thực đủ tháng, làm tròn m³. Thiếu hết thì nhập tay. Trừ lượng tạm đã lập phiếu hiệu lực, kể cả chưa thu |
-| F04 | Duyệt BILLING từng phòng → phát hành → chia sẻ riêng → xác nhận nhận phiếu | Phiếu đầu chỉ điện nước. Hạn = ngày nhận + 7. Không nhận thì chưa tính trễ. Gửi lỗi chỉ thử lại tin |
+| F04 | Duyệt BILLING từng phòng → phát hành → chia sẻ riêng → xác nhận nhận phiếu | Phiếu đầu mặc định 0 tiền phòng, tính điện nước và dịch vụ áp dụng. Hạn = ngày nhận + 7. Không nhận thì chưa tính trễ. Gửi lỗi chỉ thử lại tin |
 | F05 | Chủ kiểm tra thực nhận → chọn đích kỳ hoặc mở sổ → duyệt phần dư | Giữ, phân bổ sau hoặc hoàn. Không tự ưu tiên nợ cũ. Khách báo chuyển không xóa nợ |
 | F06 | Chốt số cuối → tiền thuê đủ tháng chưa thu + vệ sinh nếu dơ → duyệt cọc → bù, hoàn hoặc thu thiếu → bàn giao | Kỳ lẻ không thu thêm tiền phòng. Chủ duyệt trước 6 tháng. Thu hồi quyền cũ. Chỉ công khai phòng đã sẵn sàng |
 | F07 | Người tìm phòng xem ảnh mẫu, giá, cọc, tiện ích và liên hệ. Còn chỗ thì hẹn xem. Hết chỗ thì đăng ký chờ | Chủ ghim và xem gợi ý theo nhu cầu, duyệt liên hệ trước khi giữ chỗ. Nếu nhận khách quay về F01. Không công khai người chờ |

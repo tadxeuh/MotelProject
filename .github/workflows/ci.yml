@@ -48,6 +48,9 @@ jobs:
             test -s test-results/*/"$name.png"
           done
           for width in 360 390 1440; do
+            test -s test-results/*/"billing-$width.png"
+            test -s test-results/*/"T05-$width.png"
+            test -s test-results/*/"T05-$width.pdf"
             for step in members rates confirm receipt; do
               test -s test-results/*/"move-in-$width-$step.png"
             done
@@ -58,6 +61,7 @@ jobs:
           path: |
             sql-results.txt
             test-results/**/*.png
+            test-results/**/*.pdf
             playwright-report/
           retention-days: 7
           if-no-files-found: error

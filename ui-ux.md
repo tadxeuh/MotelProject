@@ -89,7 +89,7 @@ Kỳ sau hiển thị “Đã tính tạm 9 m³” ngay cạnh mốc thật. Đ�
 
 Đầu phiếu gồm phòng, tháng, hạn, trạng thái và số còn trả hiện tại. Chạm Chi tiết để xem chỉ số cũ → mới, lượng, đơn giá, Internet, phí cố định và khoản khác. Hiện nhãn nước tạm và cách đối soát ngay trên phiếu. Tách dư trước, phát sinh, tiền đã thu, còn lại. Bản phát hành có ngày chốt và số tiền lúc xuất. Dữ liệu thu sau đó nằm trong lịch sử.
 
-Trước khi ghi nhận khách đã nhận phiếu, hiện “Chờ khách nhận”, không hiện quá hạn. Chủ ghi nhận ngày nhận có căn cứ. Hiện hạn sau 7 ngày, trễ từ ngày kế tiếp. Gửi lại không đặt lại hạn. Chủ có Ghi nhận thu, Chia sẻ ảnh, PDF riêng. Nếu thiết bị không hỗ trợ chia sẻ tệp, chuyển sang tải file. Khách không thấy nút quản trị.
+Trước khi ghi nhận khách đã nhận phiếu, hiện “Chờ khách nhận”, không hiện quá hạn. Chủ ghi nhận ngày nhận có căn cứ. Hiện hạn sau 7 ngày, trễ từ ngày kế tiếp. Gửi lại không đặt lại hạn. Với bản điều chỉnh, mặc định giữ hạn nếu khách đã nhận. Chủ có thể chọn tính 7 ngày từ khi khách nhận bản mới. Chủ có Ghi nhận thu, Chia sẻ ảnh, PDF riêng. Nếu thiết bị không hỗ trợ chia sẻ tệp, chuyển sang tải file. Khách không thấy nút quản trị.
 
 ### M06 · Ghi nhận thu · F05 · T06, T16
 
@@ -99,7 +99,7 @@ Ví dụ T05–06: 1.7A phát sinh 2.600.000 đ, dư trước 200.000 đ, nhận
 
 ### M07 sơ đồ · M08 chi tiết · M10 nhận khách · F01 · T03–04
 
-M10 tách tiền cọc và tháng đầu, tổng nhận chung chỉ đối chiếu một lần. M04–05 hiển thị nhãn “Phiếu đầu · chỉ điện nước”. Phiếu sau hiển thị rõ khoảng tháng vừa ở. Không đánh dấu phiếu đầu dựa trên số bản ghi đã import.
+M10 tách tiền cọc và tháng đầu, tổng nhận chung chỉ đối chiếu một lần. M04–05 hiển thị nhãn “Phiếu đầu · tiền phòng mặc định 0”. Phiếu sau hiển thị rõ khoảng tháng vừa ở. Không đánh dấu phiếu đầu dựa trên số bản ghi đã import.
 
 Chạm phòng → Tổng quan, Người ở, Điện nước, Phiếu, Lịch sử. Phòng trống có nút Nhận khách. Ba bước ngắn: đại diện và người ở cùng → ngày, giá, dịch vụ, cọc đã nhận → chỉ số bàn giao và xác nhận. Sửa tên không tạo dòng mới. Không tự gán tài khoản cho người ở cùng. Nếu phòng vừa được giữ, báo xung đột trước khi ghi.
 

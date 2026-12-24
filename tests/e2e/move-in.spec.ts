@@ -86,7 +86,9 @@ for (const [width, height, code] of [
     await expect(page.getByText('Cọc riêng · 2.500.000 đ')).toBeVisible()
     await expect(page.getByText('Tháng đầu · 2.500.000 đ')).toBeVisible()
     await expect(page.getByText('Tổng nhận 5.000.000 đ')).toBeVisible()
-    await expect(page.getByText(/15\/12\/2024 · Chỉ điện nước/)).toBeVisible()
+    await expect(
+      page.getByText(/15\/12\/2024 · Tiền phòng mặc định 0/),
+    ).toBeVisible()
     await capture('receipt')
     await page.getByText('Về danh sách').click()
     await page
@@ -96,7 +98,7 @@ for (const [width, height, code] of [
     await page.getByLabel('Thêm người ở').fill('Bổ sung thử')
     await page.getByRole('button', { name: 'Thêm người', exact: true }).click()
     await expect(page.getByLabel('Người ở cùng')).toHaveCount(2)
-    await page.getByText(/Mở lượt ghi/).click()
+    await page.getByRole('button', { name: /Mở lượt ghi/ }).click()
     await expect(page.getByText('Đã mở lượt ghi.')).toBeVisible()
     await page.getByRole('button', { name: 'Đăng xuất' }).click()
     await expect(page.getByLabel('Email')).toBeVisible()

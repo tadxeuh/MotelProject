@@ -1,0 +1,133 @@
+import { expect, test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+
+for (const [width, height, code] of [
+  [360, 800, '5A'],
+  [390, 844, '6A'],
+  [1440, 900, '7A'],
+] as const) {
+  test('T05 BILLING ' + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height })
+    await page.goto('http://127.0.0.1:5176')
+    let auth = ''
+    await page.route('**/rest/v1/rpc/get_room_overview', async (route) => {
+      auth = route.request().headers().authorization
+      await route.continue()
+    })
+    await page.getByLabel('Email').fill(process.env.MT02_EMAIL!)
+    await page.getByLabel('Mật khẩu').fill(process.env.MT02_PASSWORD!)
+    await page.getByRole('button', { name: 'Đăng nhập' }).click()
+    await expect(page.getByText(/51 vị trí/)).toBeVisible()
+    const setup = async (name: string, data: Record<string, unknown>) => {
+      const response = await page.request.post(
+        process.env.VITE_SUPABASE_URL + '/rest/v1/rpc/' + name,
+        {
+          headers: {
+            authorization: auth,
+            apikey: process.env.VITE_SUPABASE_PUBLISHABLE_KEY!,
+          },
+          data,
+        },
+      )
+      expect(response.ok()).toBeTruthy()
+      return response.json()
+    }
+    const rooms = (await setup('get_room_overview', {})) as {
+      code: string
+      id: string
+    }[]
+    const room = rooms.find((r) => r.code === code)!
+    const opened = await setup('open_lease', {
+      k: randomUUID(),
+      p: {
+        room: room.id,
+        started: '2024-11-15T10:00:00+07:00',
+        primary: 'Khách thử',
+        others: [],
+        confirmed: true,
+        deposit: 2500000,
+        rent: 2000000,
+        electricity: 400,
+        water: 330,
+        electricPrice: 4000,
+        waterPrice: 15000,
+        internetPrice: 80000,
+        lines: 1,
+        fixed: 0,
+      },
+    })
+    const [first] = await setup('ensure_period', {
+      k: randomUUID(),
+      lid: opened.lease,
+      billing_month: '2025-01-01',
+    })
+    await setup('save_reading', {
+      k: randomUUID(),
+      pid: first,
+      v: 0,
+      kind: 'electricity',
+      reading: 400,
+    })
+    await setup('save_reading', {
+      k: randomUUID(),
+      pid: first,
+      v: 1,
+      kind: 'water',
+      reading: 339,
+    })
+    await setup('issue_invoice', { k: randomUUID(), pid: first, v: 2 })
+    await page.reload()
+    await page.getByLabel('Email').fill(process.env.MT02_EMAIL!)
+    await page.getByLabel('Mật khẩu').fill(process.env.MT02_PASSWORD!)
+    await page.getByRole('button', { name: 'Đăng nhập' }).click()
+    await page
+      .getByRole('button', { name: code + ' Cần ghi', exact: true })
+      .click()
+    await page.getByLabel('Kỳ danh nghĩa').selectOption({ label: '01/01/2025' })
+    await page.getByLabel(/Điện · Chỉ số mới/).fill('500')
+    await page.getByRole('button', { name: 'Lưu số điện' }).click()
+    await expect(page.getByText('Phát sinh 2.480.000 đ')).toBeVisible()
+    await page.getByLabel(/Nước · Chỉ số mới/).fill('347')
+    await page.getByRole('button', { name: 'Lưu số nước' }).click()
+    await expect(page.getByText('Phát sinh 2.600.000 đ')).toBeVisible()
+    await expect(page.getByText('339 → 347 · 8 × 15.000 đ')).toBeVisible()
+    await page.getByRole('button', { name: 'Phát hành phiếu' }).click()
+    await expect(page.getByText('Chờ khách nhận')).toBeVisible()
+    await expect(page.getByText('Phát sinh 2.600.000 đ')).toBeVisible()
+    await expect(
+      page.getByText('Dư trước tại lúc chốt 215.000 đ'),
+    ).toBeVisible()
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width)
+    await page.locator('.billing-sheet').scrollIntoViewIfNeeded()
+    await page.screenshot({
+      path: info.outputPath('billing-' + width + '.png'),
+      fullPage: true,
+    })
+    for (const [format, header] of [
+      ['png', '89504e470d0a1a0a'],
+      ['pdf', '25504446'],
+    ] as const) {
+      const downloaded = page.waitForEvent('download')
+      await page
+        .getByRole('button', { name: 'Tải ' + format.toUpperCase() })
+        .click()
+      const file = await downloaded
+      const path = info.outputPath('T05-' + width + '.' + format)
+      await file.saveAs(path)
+      expect((await readFile(path)).toString('hex').startsWith(header)).toBe(
+        true,
+      )
+    }
+    await page.getByLabel('Ngày khách nhận phiếu').fill('2025-01-20')
+    await page.getByRole('button', { name: 'Xác nhận nhận phiếu' }).click()
+    await expect(page.getByText(/Hạn 27\/01\/2025/)).toBeVisible()
+    await page.getByText('Thu tiền và điều chỉnh').click()
+    await page.getByLabel('Số tiền', { exact: true }).fill('1000000')
+    await page.getByLabel('Số phân bổ').fill('1000000')
+    await page.getByRole('button', { name: 'Xác nhận thao tác' }).click()
+    await expect(page.getByText(/Còn thu kỳ 1\.600\.000 đ/)).toBeVisible()
+  })
+}

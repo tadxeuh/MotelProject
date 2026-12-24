@@ -9,13 +9,15 @@
     "test": "vitest run src",
     "test:e2e": "playwright test",
     "dev:integration": "vite --mode integration --host 127.0.0.1 --port 5176 --strictPort",
-    "test:db": "node --test supabase/tests/leases.test.mjs",
+    "test:db": "node --test --test-concurrency=1 supabase/tests/*.test.mjs",
     "test:integration": "node supabase/tests/integration.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.26",
     "@supabase/supabase-js": "^2.121.0",
     "@tanstack/react-query": "^5.90.0",
+    "html-to-image": "^2.3.3",
+    "jspdf": "^4.2.1",
     "lucide-react": "^0.577.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

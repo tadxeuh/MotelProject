@@ -77,6 +77,12 @@ for (const [width, height, code] of [
       reading: 339,
     })
     await setup('issue_invoice', { k: randomUUID(), pid: first, v: 2 })
+    if (width === 390)
+      await setup('ensure_period', {
+        k: randomUUID(),
+        lid: opened.lease,
+        billing_month: '2025-02-01',
+      })
     await page.reload()
     await page.getByLabel('Email').fill(process.env.MT02_EMAIL!)
     await page.getByLabel('Mật khẩu').fill(process.env.MT02_PASSWORD!)
@@ -84,7 +90,11 @@ for (const [width, height, code] of [
     await page
       .getByRole('button', { name: code + ' Cần ghi', exact: true })
       .click()
-    await page.getByLabel('Kỳ danh nghĩa').selectOption({ label: '01/01/2025' })
+    const cycle = page.getByLabel('Kỳ danh nghĩa')
+    await expect(cycle.locator('option:checked')).toHaveText('01/01/2025')
+    await cycle.selectOption({ label: '01/12/2024' })
+    await expect(cycle.locator('option:checked')).toHaveText('01/12/2024')
+    await cycle.selectOption({ label: '01/01/2025' })
     await page.screenshot({
       path: info.outputPath('reading-' + width + '.png'),
       fullPage: true,
@@ -142,6 +152,11 @@ for (const [width, height, code] of [
     )
     await page.getByRole('button', { name: 'Xác nhận nhận phiếu' }).click()
     await expect(page.getByText(deadline, { exact: false })).toBeVisible()
+    const datedFile = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Tải PDF' }).click()
+    await (
+      await datedFile
+    ).saveAs(info.outputPath('confirmed-' + width + '.pdf'))
     await page.getByText('Thu tiền và điều chỉnh').click()
     await page.getByRole('button', { name: 'Thu đủ Kỳ 01/12/2024' }).click()
     await expect(page.getByLabel('Số tiền', { exact: true })).toHaveValue(
@@ -163,9 +178,51 @@ for (const [width, height, code] of [
       path: info.outputPath('payment-' + width + '.png'),
       fullPage: true,
     })
-    await page.getByRole('button', { name: 'Xác nhận thao tác' }).click()
+    const confirm = page.getByRole('button', { name: 'Xác nhận thao tác' })
+    if (width === 360) {
+      const keys: string[] = []
+      await page.route('**/rest/v1/rpc/record_payment', async (route) => {
+        if (route.request().method() !== 'POST') return route.continue()
+        keys.push(route.request().postDataJSON().k)
+        if (keys.length === 1) {
+          await route.fulfill({
+            status: 400,
+            headers: { 'access-control-allow-origin': 'http://127.0.0.1:5176' },
+            json: { message: 'invalid_allocation' },
+          })
+        } else if (keys.length === 2) {
+          const committed = await route.fetch()
+          expect(committed.ok()).toBeTruthy()
+          await route.abort()
+        } else await route.continue()
+      })
+      await confirm.click()
+      await expect(
+        page.getByText('Số phân bổ vượt số thu hoặc dư của đích.'),
+      ).toBeVisible()
+      await expect(page.getByLabel('Số tiền', { exact: true })).toHaveValue(
+        '1200000',
+      )
+      await expect(page.getByLabel('Phân bổ Kỳ 01/01/2025')).toHaveValue(
+        '1000000',
+      )
+      await confirm.click()
+      const retry = page.getByRole('button', { name: /Thử lại cùng yêu cầu/ })
+      await expect(retry).toBeVisible()
+      await expect(page.getByLabel('Số tiền', { exact: true })).toHaveValue(
+        '1200000',
+      )
+      await retry.click()
+      await expect(page.getByText('Đã ghi nhận thu.')).toBeVisible()
+      expect(keys).toEqual([keys[0], keys[0], keys[0]])
+    } else await confirm.click()
     await expect(page.getByText(/Còn thu kỳ 1\.600\.000 đ/)).toBeVisible()
     await expect(page.getByText(/Dư khả dụng 100\.000 đ/)).toBeVisible()
+    await expect(page.getByText(/Thực thu · 1\.200\.000 đ/)).toHaveCount(1)
+    await page.getByText('Thu tiền và điều chỉnh').click()
+    await expect(page.getByLabel('Số tiền', { exact: true })).toHaveValue('')
+    await expect(page.getByLabel('Phân bổ Kỳ 01/01/2025')).toHaveValue('')
+    await confirm.click()
     await expect(page.getByText(/Thực thu · 1\.200\.000 đ/)).toHaveCount(1)
     await page.getByLabel('Thao tác').selectOption('revise_invoice')
     await page.getByLabel('Giảm trừ', { exact: true }).fill('100000')
@@ -180,5 +237,17 @@ for (const [width, height, code] of [
     await page.getByLabel('Phiên bản phiếu').selectOption({ label: 'Bản 1' })
     await expect(page.getByText('Tổng cần trả 2.815.000 đ')).toBeVisible()
     await expect(page.getByText('Phát sinh 2.600.000 đ')).toBeVisible()
+    if (width === 1440) {
+      await page.reload()
+      await page.getByLabel('Email').fill(process.env.MT02_EMAIL!)
+      await page.getByLabel('Mật khẩu').fill(process.env.MT02_PASSWORD!)
+      await page.getByRole('button', { name: 'Đăng nhập' }).click()
+      await page
+        .getByRole('button', { name: code + ' Đang thuê', exact: true })
+        .click()
+      await expect(
+        page.getByLabel('Kỳ danh nghĩa').locator('option:checked'),
+      ).toHaveText('01/01/2025')
+    }
   })
 }

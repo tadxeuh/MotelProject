@@ -1,24 +1,33 @@
 import { money, dateLabel } from '../../lib/format'
+import './billing-sheet.css'
 
 export type Line = {
   kind: string
   label: string
+  unit?: string
   quantity: number
   unit_price: number
   amount: number
   start: number | null
   end: number | null
   reason?: string
+  source?: string
 }
+
 export type Projection = {
   total: number
   lines: Line[]
   prior: number
   paid: number
   payable: number
+  payable_words: string
   opening: number
   issued_on: string
+  property: string
+  tenant: string | null
+  contract_on: string
 }
+
 export type Sheet = Projection & {
   room: string
   month: string
@@ -28,53 +37,115 @@ export type Sheet = Projection & {
   rent_to?: string
 }
 
-export default function BillingSheet({ sheet }: { sheet: Sheet }) {
+export const quantity = (n: number) => n.toLocaleString('vi-VN')
+export const settlement = (due?: string | null) =>
+  due
+    ? 'Hạn thanh toán ' + dateLabel(due)
+    : 'Thanh toán trong 7 ngày kể từ ngày nhận phiếu.'
+export const periodLabel = (month: string) => dateLabel(month).slice(3)
+
+export function billMetadata(sheet: Sheet) {
+  return [
+    ['Người thuê', sheet.tenant ?? '—'],
+    ['Phòng', sheet.room],
+    ['Ngày hợp đồng', dateLabel(sheet.contract_on)],
+    ['Số phiếu', sheet.number ?? 'Nháp'],
+    ['Kỳ thanh toán', periodLabel(sheet.month)],
+    [
+      sheet.revision ? 'Ngày xuất' : 'Ngày xuất dự kiến',
+      dateLabel(sheet.issued_on),
+    ],
+  ]
+}
+
+export function lineNotes(line: Line) {
+  return [
+    line.start !== null && line.end !== null ? 'Cũ → mới · tiêu thụ' : null,
+    line.start !== null && line.end !== null
+      ? `${quantity(line.start)} → ${quantity(line.end)} · ${quantity(line.quantity)} × ${money(line.unit_price)}`
+      : null,
+    line.source === 'estimate' ? 'Chỉ số ước tính' : null,
+    line.reason ? 'Lý do: ' + line.reason : null,
+  ].filter((note): note is string => note !== null)
+}
+
+export function billTotals(sheet: Sheet) {
+  return [
+    [
+      sheet.revision ? 'Dư trước tại lúc chốt' : 'Dư trước dự kiến',
+      sheet.prior,
+    ],
+    ['Phát sinh', sheet.total],
+    [sheet.revision ? 'Đã phân bổ tại lúc chốt' : 'Đã phân bổ', sheet.paid],
+  ] as const
+}
+
+export default function BillingSheet({
+  sheet,
+  due,
+}: {
+  sheet: Sheet
+  due?: string | null
+}) {
   return (
-    <article className="panel billing-sheet">
-      <h2>BILLING · Phòng {sheet.room}</h2>
-      <p>
-        Kỳ {dateLabel(sheet.month)}
-        {sheet.revision ? ' · Bản ' + sheet.revision : ' · Nháp'}
-      </p>
-      <p>
-        Ngày xuất{sheet.revision ? '' : ' dự kiến'} {dateLabel(sheet.issued_on)}
-      </p>
-      {sheet.number && <p className="break-all">Mã {sheet.number}</p>}
+    <article className="billing-sheet" aria-label="BILLING">
+      <header className="billing-heading">
+        <p>{sheet.property}</p>
+        <h2>Phiếu thanh toán</h2>
+        {sheet.revision && <p>Phiên bản {sheet.revision}</p>}
+      </header>
+      <dl className="billing-meta">
+        {billMetadata(sheet).map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
       {sheet.rent_from && sheet.rent_to && (
-        <p>
+        <p className="billing-note">
           Khoảng thuê {dateLabel(sheet.rent_from)} – {dateLabel(sheet.rent_to)}
         </p>
       )}
-      <ul className="my-4 divide-y divide-gray-200">
-        {sheet.lines.map((line) => (
-          <li key={line.kind} className="py-2">
-            <div className="flex justify-between gap-2">
-              <span>{line.label}</span>
-              <b>{money(line.amount)}</b>
-            </div>
-            {line.reason && <p>Lý do: {line.reason}</p>}
-            {line.start !== null && (
-              <small>
-                {line.reason && <p>Lý do: {line.reason}</p>}
-                {line.start} → {line.end} · {line.quantity} ×{' '}
-                {money(line.unit_price)}
-              </small>
-            )}
-          </li>
+      <table className="billing-items">
+        <thead>
+          <tr>
+            <th>Khoản mục</th>
+            <th>ĐVT</th>
+            <th>SL</th>
+            <th>Đơn giá</th>
+            <th>Thành tiền</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sheet.lines.map((line) => (
+            <tr key={line.kind}>
+              <th scope="row">
+                {line.label}
+                {lineNotes(line).map((note) => (
+                  <small key={note}>{note}</small>
+                ))}
+              </th>
+              <td>{line.unit ?? 'khoản'}</td>
+              <td>{quantity(line.quantity)}</td>
+              <td>{money(line.unit_price)}</td>
+              <td>{money(line.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <dl className="billing-summary">
+        {billTotals(sheet).map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt> <dd>{money(value)}</dd>
+          </div>
         ))}
-      </ul>
-      <p>
-        Dư trước{sheet.revision ? ' tại lúc chốt' : ' dự kiến'}{' '}
-        {money(sheet.prior)}
+      </dl>
+      <p className="billing-payable">
+        Tổng cần trả <strong>{money(sheet.payable)}</strong>
       </p>
-      {sheet.opening !== 0 && <p>{sheet.opening > 0 ? 'Nợ mở sổ trong dư trước' : 'Dư có mở sổ'} {money(sheet.opening)}</p>}
-      <p>
-        Đã phân bổ{sheet.revision ? ' tại lúc chốt' : ''} {money(sheet.paid)}
-      </p>
-      <strong className="block">Phát sinh {money(sheet.total)}</strong>
-      <strong className="block text-xl">
-        Tổng cần trả {money(sheet.payable)}
-      </strong>
+      <p className="billing-note">Bằng chữ: {sheet.payable_words}.</p>
+      <p className="billing-deadline">{settlement(due)}</p>
     </article>
   )
 }

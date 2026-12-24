@@ -52,7 +52,10 @@ begin
  select * into strict rate from motel.lease_rates where id=p.rate_id;
  rent:=case when p.rent_from is null then 0 else rate.rent end;
  select jsonb_agg(jsonb_build_object('kind',kind,'label',label,'quantity',qty,'unit_price',price,
-  'amount',round(qty*price)::bigint,'reading_id',reading,'start',old_value,'end',new_value) order by seq) into charges
+  'amount',round(qty*price)::bigint,'reading_id',reading,'start',old_value,'end',new_value,
+  'source',(select source from motel.readings where id=reading),
+  'unit',case kind when 'electricity' then 'kWh' when 'water' then 'm³' when 'rent' then 'tháng'
+  when 'internet' then 'đường truyền' else 'khoản' end) order by seq) into charges
  from (
  select 1 seq,'rent' kind,'Tiền phòng' label,1::numeric qty,rent price,null::uuid reading,null::numeric old_value,null::numeric new_value
  union all select case m.kind when 'electricity' then 2 else 3 end, m.kind,
@@ -97,7 +100,7 @@ begin
     if original is null or original+amount<0 then raise exception 'invalid_override'; end if;
    end if;
    result:=result||jsonb_build_array(jsonb_build_object('kind','adjust_'||item.kind,'label',item.label,
-    'quantity',1,'unit_price',amount,'amount',amount,'start',null,'end',null,'reason',overrides->>'reason'));
+    'quantity',1,'unit','khoản','unit_price',amount,'amount',amount,'start',null,'end',null,'reason',overrides->>'reason'));
   end if;
  end loop;
  if (select sum((line->>'amount')::bigint) from jsonb_array_elements(result) line)<0 then raise exception 'invalid_override'; end if;
@@ -110,6 +113,45 @@ $$;
 
 -- Dư chuyển sang chỉ gồm các đích quá khứ. Dư có được hiển thị riêng
 -- trong công nợ hiện tại và chỉ sử dụng qua lệnh phân bổ do chủ chọn.
+-- VND totals are calculated in the projection. Exports only render these words.
+create function motel.vnd_words(amount bigint) returns text
+ language plpgsql immutable strict set search_path='' as $$
+declare
+ digits text[]:=array['không','một','hai','ba','bốn','năm','sáu','bảy','tám','chín'];
+ scales text[]:=array['','nghìn','triệu','tỷ','nghìn tỷ','triệu tỷ','tỷ tỷ'];
+ result text:=''; chunk text; n bigint:=amount; hundreds int; tens int; units int; g int:=1;
+begin
+ if n=0 then return 'Không đồng'; end if;
+ if n<0 then raise exception 'invalid_amount'; end if;
+ while n>0 loop
+  hundreds:=n/100%10; tens:=n/10%10; units:=n%10; n:=n/1000;
+  if hundreds+tens+units>0 then
+   chunk:='';
+   if hundreds>0 or n>0 then chunk:=digits[hundreds+1]||' trăm '; end if;
+   if tens>1 then chunk:=chunk||digits[tens+1]||' mươi ';
+   elsif tens=1 then chunk:=chunk||'mười ';
+   elsif units>0 and chunk<>'' then chunk:=chunk||'lẻ '; end if;
+   if units>0 then
+    chunk:=chunk||case when units=1 and tens>1 then 'mốt'
+                     when units=5 and tens>0 then 'lăm' else digits[units+1] end;
+   end if;
+   result:=trim(chunk||' '||scales[g])||case when result='' then '' else ' '||result end;
+  end if;
+  g:=g+1;
+ end loop;
+ return upper(left(result,1))||substr(result,2)||' đồng';
+end $$;
+
+create function motel.billing_identity(lid uuid) returns jsonb
+ language sql stable set search_path='' as $$
+ select jsonb_build_object('property','SheetProjMotel','room',r.code,
+ 'tenant',person.display_name,'contract_on',(l.starts_at at time zone 'Asia/Ho_Chi_Minh')::date)
+ from motel.leases l join motel.rooms r on r.id=l.room_id
+ left join lateral (select p.display_name from motel.lease_members m join motel.people p on p.id=m.person_id
+ where m.lease_id=l.id and m.is_primary and m.left_at is null limit 1) person on true
+ where l.id=lid
+$$;
+
 create function motel.billing_projection(pid uuid, lines jsonb, issued_on date) returns jsonb
  language plpgsql stable set search_path='' as $$
 declare p motel.periods; total bigint; prior bigint; opening bigint; paid bigint;
@@ -126,7 +168,7 @@ begin
  from motel.allocations a join motel.payments pay on pay.id=a.payment_id where a.period_id=pid;
  prior:=prior+greatest(opening,0);
  return jsonb_build_object('total',total,'prior',prior,'opening',opening,'paid',paid,
- 'payable',greatest(0,prior+total-paid),'issued_on',coalesce(issued_on,(now() at time zone 'Asia/Ho_Chi_Minh')::date),'lines',lines);
+ 'payable',greatest(0,prior+total-paid),'payable_words',motel.vnd_words(greatest(0,prior+total-paid)),'issued_on',coalesce(issued_on,(now() at time zone 'Asia/Ho_Chi_Minh')::date),'lines',lines);
 end $$;
 
 create function public.get_billing_context(lid uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
@@ -135,7 +177,7 @@ begin
  return coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'month',p.billing_month,'scheduled',p.scheduled_on,
  'version',p.draft_version,'override',p.draft_charges,'invoice',i.id,'state',p.state,
  'electricity',motel.reading_baseline(p.id,'electricity')->'value','water',motel.reading_baseline(p.id,'water')->'value',
- 'lines',draft.lines,'projection',motel.billing_projection(p.id,draft.lines,null)) order by p.billing_month)
+ 'lines',draft.lines,'projection',motel.billing_projection(p.id,draft.lines,null)||motel.billing_identity(p.lease_id)) order by p.billing_month)
  from motel.periods p left join motel.invoices i on i.period_id=p.id and i.state='issued'
  cross join lateral (select motel.charges(p.id,p.draft_charges) lines) draft
  where p.lease_id=lid and p.kind='regular'),'[]');
@@ -181,12 +223,13 @@ create function motel.freeze_invoice(pid uuid, lines jsonb, overrides jsonb, old
 declare p motel.periods; i uuid:=gen_random_uuid(); rev int:=coalesce(old.revision,0)+1; total bigint; snap jsonb; before_balance bigint; paid bigint;
 begin
  select * into strict p from motel.periods where id=pid;
- select motel.billing_projection(pid,lines,(now() at time zone 'Asia/Ho_Chi_Minh')::date) ||
- jsonb_build_object('room',r.code,'month',p.billing_month,'scheduled',p.scheduled_on,
- 'rent_from',p.rent_from,'rent_to',p.rent_to,'number','BL-'||i,'revision',rev,
+ snap:=motel.billing_projection(pid,lines,(now() at time zone 'Asia/Ho_Chi_Minh')::date) ||
+ coalesce(old.billing_snapshot->'identity',motel.billing_identity(p.lease_id)) ||
+ jsonb_build_object('identity',coalesce(old.billing_snapshot->'identity',motel.billing_identity(p.lease_id)),
+ 'month',p.billing_month,'scheduled',p.scheduled_on,'rent_from',p.rent_from,'rent_to',p.rent_to,
+ 'number','BL-'||i,'revision',rev,
  'base_lines',coalesce(old.billing_snapshot->'base_lines',motel.base_charges(pid)),
- 'overrides',overrides)
- into snap from motel.leases l join motel.rooms r on r.id=l.room_id where l.id=p.lease_id;
+ 'overrides',overrides);
  total:=(snap->>'total')::bigint; before_balance:=(snap->>'prior')::bigint; paid:=(snap->>'paid')::bigint;
  insert into motel.invoices(id,period_id,revision,number,state,issued_at,received_at,receipt_source,due_on,
  charge_total,prior_balance_snapshot,paid_snapshot,template_version,replaces_id,reason,billing_snapshot)

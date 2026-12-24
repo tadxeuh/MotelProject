@@ -227,6 +227,10 @@ test('T05: 2.600.000 in draft and immutable snapshot; simultaneous issue', async
   const snapshot = (await detail(invoice)).snapshot
   assert.equal(snapshot.total, 2600000)
   assert.equal(snapshot.payable, 2800000)
+  assert.equal(snapshot.payable_words, 'Hai triệu tám trăm nghìn đồng')
+  assert.equal(snapshot.property, 'SheetProjMotel')
+  assert.equal(snapshot.tenant, 'Khách BILLING thử')
+  assert.equal(snapshot.contract_on, '2024-11-15')
   assert.match(snapshot.issued_on, /^\d{4}-\d{2}-\d{2}$/)
   assert.equal(snapshot.rent_from, '2024-12-15')
   assert.equal(snapshot.rent_to, '2025-01-15')

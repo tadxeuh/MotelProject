@@ -91,11 +91,13 @@ export default function BillingRoom({
   submit,
   locked,
   owner,
+  paymentRevision,
 }: {
   room: Room
   submit: (c: BillingCommand) => Promise<void>
   locked: boolean
   owner: string
+  paymentRevision: number
 }) {
   const cycles = useQuery({
     queryKey: ['integration', owner, 'billing', room.lease],
@@ -104,7 +106,13 @@ export default function BillingRoom({
     retry: false,
   })
   const [selected, select] = useState('')
-  const p = cycles.data?.find((row) => row.id === selected) ?? cycles.data?.[0]
+  const periods = cycles.data ?? []
+  const p =
+    periods.find((row) => row.id === selected) ??
+    periods.find(
+      (row) => !row.invoice && row.scheduled <= row.projection.issued_on,
+    ) ??
+    periods.filter((row) => !!row.invoice).at(-1)
   if (cycles.isError)
     return (
       <p role="alert">
@@ -136,6 +144,7 @@ export default function BillingRoom({
       </label>
       {p.invoice ? (
         <Invoice
+          paymentRevision={paymentRevision}
           key={p.id}
           owner={owner}
           current={p.invoice}
@@ -317,7 +326,8 @@ function Invoice({
   room,
   submit,
   locked,
-}: Common & { current: string; owner: string }) {
+  paymentRevision,
+}: Common & { current: string; owner: string; paymentRevision: number }) {
   const [archive, setArchive] = useState('')
   const [exportError, setExportError] = useState('')
   const node = useRef<HTMLDivElement>(null)
@@ -343,12 +353,10 @@ function Invoice({
     setExportError('')
     try {
       const { exportSheet } = await import('./export')
-      if (node.current)
-        await exportSheet(
-          node.current,
-          detail.snapshot.number ?? 'BILLING',
-          type,
-        )
+      const sheetNode =
+        node.current?.querySelector<HTMLElement>('.billing-sheet')
+      if (sheetNode)
+        await exportSheet(sheetNode, detail.snapshot, detail.due, type)
     } catch {
       setExportError('Không xuất được tệp. Thử lại.')
     }
@@ -372,7 +380,7 @@ function Invoice({
         </select>
       </label>
       <div ref={node}>
-        <BillingSheet sheet={detail.snapshot} />
+        <BillingSheet sheet={detail.snapshot} due={detail.due} />
       </div>
       <div className="flex gap-4">
         <button className="link" onClick={() => download('png')}>
@@ -423,7 +431,7 @@ function Invoice({
             </form>
           )}
           <Finance
-            key={iid}
+            key={iid + '-' + paymentRevision}
             room={room}
             iid={iid}
             detail={detail}

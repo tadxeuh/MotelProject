@@ -94,6 +94,10 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
   const [unknown, setUnknown] = useState(false)
   const intent = useRef<Command | null>(null)
   const busy = useRef(false)
+  const rejectedReceipt = useRef<{ signature: string; key: string } | null>(
+    null,
+  )
+  const [paymentRevision, setPaymentRevision] = useState(0)
   const pendingStorage = 'motel.mt02.pending.' + owner
   const [recovery, setRecovery] = useState(() =>
     localStorage.getItem(pendingStorage),
@@ -138,9 +142,15 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
     busy.current = true
     setPending(true)
     notify('')
+    const signature = JSON.stringify(command.args)
+    const retryKey =
+      command.name === 'record_payment' &&
+      rejectedReceipt.current?.signature === signature
+        ? rejectedReceipt.current.key
+        : undefined
     intent.current ??= {
       ...command,
-      args: { ...command.args, k: crypto.randomUUID() },
+      args: { ...command.args, k: retryKey ?? crypto.randomUUID() },
     }
     const { name, args } = intent.current
     try {
@@ -155,6 +165,13 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
       intent.current = null
       setUnknown(false)
       if (error) {
+        if (name === 'record_payment') {
+          const { k, ...payload } = args
+          rejectedReceipt.current = {
+            signature: JSON.stringify(payload),
+            key: String(k),
+          }
+        }
         await client.invalidateQueries({ queryKey: ['integration', owner] })
         notify(
           error.message === 'hold_conflict' ||
@@ -190,6 +207,10 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
         )
         return
       }
+      if (name === 'record_payment') {
+        rejectedReceipt.current = null
+        setPaymentRevision((revision) => revision + 1)
+      }
       if (name === 'open_lease') setReceipt(data)
       else
         notify(
@@ -197,7 +218,9 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
             ? 'Đã mở lượt ghi.'
             : name === 'update_lease_members'
               ? 'Đã lưu người ở.'
-              : 'Đã lưu thao tác.',
+              : name === 'record_payment'
+                ? 'Đã ghi nhận thu.'
+                : 'Đã lưu thao tác.',
         )
       await client.invalidateQueries({ queryKey: ['integration', owner] })
     } catch {
@@ -369,6 +392,7 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                   </button>
                 )}
                 <BillingRoom
+                  paymentRevision={paymentRevision}
                   owner={owner}
                   room={room}
                   submit={submit}

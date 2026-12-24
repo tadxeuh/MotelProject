@@ -243,7 +243,7 @@ for (const [width, height, code] of [
       await page.getByLabel('Mật khẩu').fill(process.env.MT02_PASSWORD!)
       await page.getByRole('button', { name: 'Đăng nhập' }).click()
       await page
-        .getByRole('button', { name: code + ' Đang thuê', exact: true })
+        .getByRole('button', { name: code + ' Cần ghi', exact: true })
         .click()
       await expect(
         page.getByLabel('Kỳ danh nghĩa').locator('option:checked'),

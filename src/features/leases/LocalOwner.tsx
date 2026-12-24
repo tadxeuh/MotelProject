@@ -166,6 +166,11 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                   reconcile_baseline:
                     'Cần đối chiếu mốc, đơn giá hoặc kỳ trước.',
                   reading_decreased: 'Chỉ số mới nhỏ hơn mốc cũ.',
+                  handover_decreased:
+                    'Chỉ số bàn giao nhỏ hơn mốc gần nhất của đồng hồ.',
+                  invalid_received: 'Ngày nhận phải từ ngày xuất đến hôm nay.',
+                  invalid_override:
+                    'Số điều chỉnh không hợp lệ. Kiểm tra các dòng phí và giảm trừ.',
                   missing_readings: 'Cần đủ số điện và nước.',
                   duplicate_rent_warning:
                     'Đối chiếu tiền tháng đầu để tránh thu trùng.',
@@ -259,7 +264,8 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
             <p>
               {rooms.data.length} vị trí · {routed.length} phòng trong tuyến ·{' '}
               {routed.filter((r) => r.lease).length} đang thuê ·{' '}
-              {routed.filter((r) => r.next).length} cần ghi
+              {routed.filter((r) => r.next).length} cần ghi ·{' '}
+              {routed.filter((r) => r.ready).length} chờ duyệt
             </p>
             {[...new Set(routed.map((r) => r.zone))].map((zone) => (
               <section key={zone} className="panel mt-4">
@@ -275,7 +281,9 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                           r.lease
                             ? r.next
                               ? 'Cần ghi'
-                              : 'Đang thuê'
+                              : r.ready
+                                ? 'Chờ duyệt'
+                                : 'Đang thuê'
                             : r.condition === 'maintenance'
                               ? 'Bảo trì'
                               : r.condition !== 'ready'

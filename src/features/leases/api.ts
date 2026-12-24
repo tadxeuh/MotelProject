@@ -20,6 +20,7 @@ export type Room = {
   lease: string | null
   first: string | null
   next: string | null
+  ready: string | null
   month: string
   members: Member[] | null
   rent: number | null

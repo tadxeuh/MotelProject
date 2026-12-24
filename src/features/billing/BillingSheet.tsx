@@ -8,16 +8,22 @@ export type Line = {
   amount: number
   start: number | null
   end: number | null
+  reason?: string
 }
-export type Sheet = {
-  room: string
-  month: string
+export type Projection = {
   total: number
   lines: Line[]
+  prior: number
+  paid: number
+  payable: number
+  opening: number
+  issued_on: string
+}
+export type Sheet = Projection & {
+  room: string
+  month: string
   number?: string
   revision?: number
-  prior?: number
-  paid?: number
   rent_from?: string
   rent_to?: string
 }
@@ -29,6 +35,9 @@ export default function BillingSheet({ sheet }: { sheet: Sheet }) {
       <p>
         Kỳ {dateLabel(sheet.month)}
         {sheet.revision ? ' · Bản ' + sheet.revision : ' · Nháp'}
+      </p>
+      <p>
+        Ngày xuất{sheet.revision ? '' : ' dự kiến'} {dateLabel(sheet.issued_on)}
       </p>
       {sheet.number && <p className="break-all">Mã {sheet.number}</p>}
       {sheet.rent_from && sheet.rent_to && (
@@ -43,8 +52,10 @@ export default function BillingSheet({ sheet }: { sheet: Sheet }) {
               <span>{line.label}</span>
               <b>{money(line.amount)}</b>
             </div>
+            {line.reason && <p>Lý do: {line.reason}</p>}
             {line.start !== null && (
               <small>
+                {line.reason && <p>Lý do: {line.reason}</p>}
                 {line.start} → {line.end} · {line.quantity} ×{' '}
                 {money(line.unit_price)}
               </small>
@@ -52,13 +63,18 @@ export default function BillingSheet({ sheet }: { sheet: Sheet }) {
           </li>
         ))}
       </ul>
-      {sheet.prior !== undefined && (
-        <p>Dư trước tại lúc chốt {money(sheet.prior)}</p>
-      )}
-      {sheet.paid !== undefined && (
-        <p>Đã phân bổ tại lúc chốt {money(sheet.paid)}</p>
-      )}
-      <strong className="block text-xl">Phát sinh {money(sheet.total)}</strong>
+      <p>
+        Dư trước{sheet.revision ? ' tại lúc chốt' : ' dự kiến'}{' '}
+        {money(sheet.prior)}
+      </p>
+      {sheet.opening !== 0 && <p>{sheet.opening > 0 ? 'Nợ mở sổ trong dư trước' : 'Dư có mở sổ'} {money(sheet.opening)}</p>}
+      <p>
+        Đã phân bổ{sheet.revision ? ' tại lúc chốt' : ''} {money(sheet.paid)}
+      </p>
+      <strong className="block">Phát sinh {money(sheet.total)}</strong>
+      <strong className="block text-xl">
+        Tổng cần trả {money(sheet.payable)}
+      </strong>
     </article>
   )
 }

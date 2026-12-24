@@ -117,16 +117,15 @@ $$;
 create function public.revise_invoice(k uuid,iid uuid,overrides jsonb,keep_due boolean default true) returns jsonb
  language plpgsql security definer set search_path='' as $$
 declare prior jsonb:=motel.claim('revise',k,jsonb_build_array(iid,overrides,keep_due)); old motel.invoices; p motel.periods;
- lines jsonb; rent_line jsonb; i uuid;
+ lines jsonb; i uuid;
 begin
  if prior is not null then return prior; end if;
  perform motel.recent_owner();
  p:=motel.lock_billing((select period_id from motel.invoices where id=iid));
  select * into strict old from motel.invoices where id=iid and state='issued' for update;
- if nullif(trim(overrides->>'reason'),'') is null or length(overrides->>'reason')>300 or not (overrides ? 'rent')
+ if nullif(trim(overrides->>'reason'),'') is null or length(overrides->>'reason')>300
  then raise exception 'reason_required'; end if;
- rent_line:=motel.charges(p.id,overrides)->0;
- lines:=jsonb_set(old.billing_snapshot->'lines','{0}',rent_line);
+ lines:=motel.adjust_charges(old.billing_snapshot->'base_lines',overrides,p.rent_from is null);
  update motel.invoices set state='superseded' where id=iid;
  i:=motel.freeze_invoice(p.id,lines,overrides,old,keep_due);
  if motel.available_credit(p.lease_id)<0 then raise exception 'credit_unavailable'; end if;

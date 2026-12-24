@@ -45,18 +45,12 @@ begin
  'value',case when anchor.source='handover' then anchor.start_actual else anchor.end_actual end);
 end $$;
 
-create function motel.charges(pid uuid, overrides jsonb) returns jsonb language plpgsql stable set search_path='' as $$
+create function motel.base_charges(pid uuid) returns jsonb language plpgsql stable set search_path='' as $$
 declare p motel.periods; rate motel.lease_rates; charges jsonb; rent bigint;
 begin
  select * into strict p from motel.periods where id=pid;
  select * into strict rate from motel.lease_rates where id=p.rate_id;
- if overrides is null or jsonb_typeof(overrides)<>'object' or overrides-'rent'-'reason'-'ack' <> '{}'::jsonb then raise exception 'invalid_override'; end if;
- if overrides ? 'rent' then
-  if jsonb_typeof(overrides->'rent')<>'number' or (overrides->>'rent') !~ '^[0-9]{1,12}$'
-   or nullif(trim(overrides->>'reason'),'') is null or length(overrides->>'reason')>300 then raise exception 'reason_required'; end if;
-  rent:=(overrides->>'rent')::bigint;
-  if p.rent_from is null and rent>0 and overrides->'ack' is distinct from 'true'::jsonb then raise exception 'duplicate_rent_warning'; end if;
- else rent:=case when p.rent_from is null then 0 else rate.rent end; end if;
+ rent:=case when p.rent_from is null then 0 else rate.rent end;
  select jsonb_agg(jsonb_build_object('kind',kind,'label',label,'quantity',qty,'unit_price',price,
   'amount',round(qty*price)::bigint,'reading_id',reading,'start',old_value,'end',new_value) order by seq) into charges
  from (
@@ -71,14 +65,79 @@ begin
  return charges;
 end $$;
 
+-- Keep adjustments as separate lines so the original measured quantity and rate stay visible.
+create function motel.adjust_charges(base jsonb, overrides jsonb, first_cycle boolean)
+ returns jsonb language plpgsql immutable set search_path='' as $$
+declare result jsonb:=base; item record; amount bigint; original bigint;
+begin
+ if overrides is null or jsonb_typeof(overrides)<>'object'
+ or overrides-'rent'-'reason'-'ack'-'electricity'-'water'-'internet'-'fixed'-'other'-'discount'<>'{}'::jsonb
+ then raise exception 'invalid_override'; end if;
+ if overrides-'reason'-'ack'<>'{}'::jsonb
+ and (nullif(trim(overrides->>'reason'),'') is null or length(overrides->>'reason')>300)
+ then raise exception 'reason_required'; end if;
+ for item in select * from (values
+ ('rent','Tiền phòng'),('electricity','Điều chỉnh điện'),('water','Điều chỉnh nước'),
+ ('internet','Điều chỉnh Internet'),('fixed','Điều chỉnh phí cố định'),
+ ('other','Phí khác'),('discount','Giảm trừ')) as fields(kind,label)
+ where overrides ? fields.kind loop
+  if jsonb_typeof(overrides->item.kind)<>'number' or (overrides->>item.kind) !~ '^-?[0-9]{1,12}$'
+  then raise exception 'invalid_override'; end if;
+  amount:=(overrides->>item.kind)::bigint;
+  if item.kind='rent' then
+   if amount<0 then raise exception 'invalid_override'; end if;
+   if first_cycle and amount>0 and overrides->'ack' is distinct from 'true'::jsonb then raise exception 'duplicate_rent_warning'; end if;
+   result:=jsonb_set(jsonb_set(result,'{0,amount}',to_jsonb(amount)),'{0,unit_price}',to_jsonb(amount));
+  elsif amount<>0 then
+   if item.kind in ('other','discount') then
+    if amount<0 then raise exception 'invalid_override'; end if;
+    if item.kind='discount' then amount:=-amount; end if;
+   else
+    select (line->>'amount')::bigint into original from jsonb_array_elements(base) line where line->>'kind'=item.kind;
+    if original is null or original+amount<0 then raise exception 'invalid_override'; end if;
+   end if;
+   result:=result||jsonb_build_array(jsonb_build_object('kind','adjust_'||item.kind,'label',item.label,
+    'quantity',1,'unit_price',amount,'amount',amount,'start',null,'end',null,'reason',overrides->>'reason'));
+  end if;
+ end loop;
+ if (select sum((line->>'amount')::bigint) from jsonb_array_elements(result) line)<0 then raise exception 'invalid_override'; end if;
+ return result;
+end $$;
+
+create function motel.charges(pid uuid, overrides jsonb) returns jsonb language sql stable set search_path='' as $$
+ select motel.adjust_charges(motel.base_charges(pid),overrides,rent_from is null) from motel.periods where id=pid
+$$;
+
+-- Dư chuyển sang chỉ gồm các đích quá khứ. Dư có được hiển thị riêng
+-- trong công nợ hiện tại và chỉ sử dụng qua lệnh phân bổ do chủ chọn.
+create function motel.billing_projection(pid uuid, lines jsonb, issued_on date) returns jsonb
+ language plpgsql stable set search_path='' as $$
+declare p motel.periods; total bigint; prior bigint; opening bigint; paid bigint;
+begin
+ select * into strict p from motel.periods where id=pid;
+ select coalesce(sum((x->>'amount')::bigint),0) into total from jsonb_array_elements(lines) x;
+ select coalesce(sum(greatest(t.balance,0)),0) into prior
+ from motel.balance_targets(p.lease_id) t join motel.periods previous on previous.id=t.id
+ where (previous.billing_month<p.billing_month or
+ (previous.billing_month=p.billing_month and previous.kind='move_in')) and previous.id<>pid;
+ select coalesce(sum(t.balance),0) into opening from motel.balance_targets(p.lease_id) t
+ join motel.opening_balances o on t.opening and t.id=o.id where o.as_of_date<=p.scheduled_on;
+ select coalesce(sum(case when pay.kind='reversal' then -a.amount else a.amount end),0) into paid
+ from motel.allocations a join motel.payments pay on pay.id=a.payment_id where a.period_id=pid;
+ prior:=prior+greatest(opening,0);
+ return jsonb_build_object('total',total,'prior',prior,'opening',opening,'paid',paid,
+ 'payable',greatest(0,prior+total-paid),'issued_on',coalesce(issued_on,(now() at time zone 'Asia/Ho_Chi_Minh')::date),'lines',lines);
+end $$;
+
 create function public.get_billing_context(lid uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
  perform motel.require_owner();
  return coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'month',p.billing_month,'scheduled',p.scheduled_on,
  'version',p.draft_version,'override',p.draft_charges,'invoice',i.id,'state',p.state,
  'electricity',motel.reading_baseline(p.id,'electricity')->'value','water',motel.reading_baseline(p.id,'water')->'value',
- 'lines',motel.charges(p.id,p.draft_charges)) order by p.billing_month)
+ 'lines',draft.lines,'projection',motel.billing_projection(p.id,draft.lines,null)) order by p.billing_month)
  from motel.periods p left join motel.invoices i on i.period_id=p.id and i.state='issued'
+ cross join lateral (select motel.charges(p.id,p.draft_charges) lines) draft
  where p.lease_id=lid and p.kind='regular'),'[]');
 end $$;
 
@@ -98,6 +157,7 @@ begin
  values(pid,(baseline->>'meter')::uuid,1,'actual',(baseline->>'value')::numeric,reading,(baseline->>'reading')::uuid,now(),auth.uid())
  on conflict(period_id,meter_id,segment_no) do update set end_actual=excluded.end_actual,actual_at=excluded.actual_at,
  start_actual=excluded.start_actual,previous_actual_reading_id=excluded.previous_actual_reading_id,recorded_by=excluded.recorded_by;
+ perform motel.charges(pid,p.draft_charges);
  update motel.periods set draft_version=v+1 where id=pid;
  return motel.finish('reading',k,'period',pid,jsonb_build_object('version',v+1));
 end $$;
@@ -121,13 +181,13 @@ create function motel.freeze_invoice(pid uuid, lines jsonb, overrides jsonb, old
 declare p motel.periods; i uuid:=gen_random_uuid(); rev int:=coalesce(old.revision,0)+1; total bigint; snap jsonb; before_balance bigint; paid bigint;
 begin
  select * into strict p from motel.periods where id=pid;
- select sum((x->>'amount')::bigint) into total from jsonb_array_elements(lines) x;
- select coalesce(sum(balance) filter(where id<>pid),0) into before_balance from motel.balance_targets(p.lease_id);
- select coalesce(sum(case when pay.kind='reversal' then -a.amount else a.amount end),0) into paid
- from motel.allocations a join motel.payments pay on pay.id=a.payment_id where a.period_id=pid;
- select jsonb_build_object('prior',before_balance,'paid',paid,'issued',now(),'room',r.code,'month',p.billing_month,'scheduled',p.scheduled_on,
- 'rent_from',p.rent_from,'rent_to',p.rent_to,'number','BL-'||i,'revision',rev,'total',total,'lines',lines)
+ select motel.billing_projection(pid,lines,(now() at time zone 'Asia/Ho_Chi_Minh')::date) ||
+ jsonb_build_object('room',r.code,'month',p.billing_month,'scheduled',p.scheduled_on,
+ 'rent_from',p.rent_from,'rent_to',p.rent_to,'number','BL-'||i,'revision',rev,
+ 'base_lines',coalesce(old.billing_snapshot->'base_lines',motel.base_charges(pid)),
+ 'overrides',overrides)
  into snap from motel.leases l join motel.rooms r on r.id=l.room_id where l.id=p.lease_id;
+ total:=(snap->>'total')::bigint; before_balance:=(snap->>'prior')::bigint; paid:=(snap->>'paid')::bigint;
  insert into motel.invoices(id,period_id,revision,number,state,issued_at,received_at,receipt_source,due_on,
  charge_total,prior_balance_snapshot,paid_snapshot,template_version,replaces_id,reason,billing_snapshot)
  values(i,pid,rev,snap->>'number','issued',now(),case when keep_due then old.received_at end,
@@ -163,8 +223,11 @@ begin
  if prior is not null then return prior; end if;
  perform motel.lock_billing((select period_id from motel.invoices where id=iid));
  select * into strict i from motel.invoices where id=iid and state='issued' for update;
+ if received is null or not isfinite(received)
+ or (received at time zone 'Asia/Ho_Chi_Minh')::date < (i.issued_at at time zone 'Asia/Ho_Chi_Minh')::date
+ or (received at time zone 'Asia/Ho_Chi_Minh')::date > (now() at time zone 'Asia/Ho_Chi_Minh')::date
+ then raise exception 'invalid_received'; end if;
  if i.received_at is null then
-  if received is null or received>now() or not isfinite(received) then raise exception 'invalid_received'; end if;
   update motel.invoices set received_at=received,receipt_source='manual',
    due_on=(received at time zone 'Asia/Ho_Chi_Minh')::date+7 where id=iid returning * into i;
  end if;
@@ -176,11 +239,25 @@ grant execute on function motel.can_read(uuid) to authenticated;
 revoke all on function public.get_billing_context,public.save_reading,public.save_draft_charges,public.issue_invoice,public.mark_received from public,anon,authenticated;
 grant execute on function public.get_billing_context,public.save_reading,public.save_draft_charges,public.issue_invoice,public.mark_received to authenticated;
 
+create function motel.last_meter_actual(mid uuid, as_of timestamptz)
+ returns table(value numeric, actual_at timestamptz) language sql stable set search_path='' as $$
+ select coalesce(r.end_actual,r.start_actual),r.actual_at
+ from motel.readings r where r.meter_id=mid and r.source in ('actual','handover','import_anchor')
+ and r.actual_at<=as_of and coalesce(r.end_actual,r.start_actual) is not null
+ order by r.actual_at desc,r.id desc limit 1
+$$;
+revoke execute on function motel.last_meter_actual(uuid,timestamptz) from public,anon,authenticated;
+
 create function motel.check_new_handover() returns trigger language plpgsql set search_path='' as $$
+declare last_value numeric;
 begin
- if new.source='handover' and new.start_actual<>trunc(new.start_actual)
- and (tg_op='INSERT' or new.start_actual is distinct from old.start_actual)
- then raise exception 'integer_reading_required'; end if;
+ if new.source='handover' and (tg_op='INSERT' or new.start_actual is distinct from old.start_actual) then
+  if new.start_actual<>trunc(new.start_actual) then raise exception 'integer_reading_required'; end if;
+  -- open_lease already holds this room row before inserting the handover.
+  perform from motel.rooms where id=(select room_id from motel.meters where id=new.meter_id) for update;
+  select value into last_value from motel.last_meter_actual(new.meter_id,new.actual_at);
+  if new.start_actual<trunc(last_value) then raise exception 'handover_decreased'; end if;
+ end if;
  return new;
 end $$;
 create trigger handover_integer before insert or update on motel.readings
@@ -192,12 +269,33 @@ create function public.get_handover_context(rid uuid, started timestamptz) retur
 begin
  perform motel.require_owner();
  return coalesce((select jsonb_object_agg(m.kind,jsonb_build_object('value',anchor.value,'at',anchor.actual_at))
- from motel.meters m join lateral (
- select coalesce(r.end_actual,r.start_actual) value,r.actual_at
- from motel.readings r where r.meter_id=m.id and r.source in ('actual','handover','import_anchor')
- and r.actual_at<=started and coalesce(r.end_actual,r.start_actual) is not null
- order by r.actual_at desc,r.id desc limit 1
- ) anchor on true where m.room_id=rid and tstzrange(m.installed_at,m.retired_at,'[)') @> started),'{}');
+ from motel.meters m cross join lateral motel.last_meter_actual(m.id,started) anchor where m.room_id=rid and tstzrange(m.installed_at,m.retired_at,'[)') @> started),'{}');
 end $$;
 revoke all on function public.get_handover_context from public,anon,authenticated;
 grant execute on function public.get_handover_context to authenticated;
+
+create function motel.room_billing_work(lid uuid, today date)
+ returns table(due date, ready boolean) language sql stable set search_path='' as $$
+ select s.due,(select count(distinct m.kind)=2 from motel.readings rd
+ join motel.meters m on m.id=rd.meter_id where rd.period_id=p.id and rd.source='actual')
+ from motel.schedule(lid,today) s left join motel.periods p
+ on p.lease_id=lid and p.billing_month=s.month_start and p.kind='regular'
+ where p.state is distinct from 'issued'
+$$;
+revoke execute on function motel.room_billing_work(uuid,date) from public,anon,authenticated;
+create or replace function public.get_room_overview() returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare today date:=(now() at time zone 'Asia/Ho_Chi_Minh')::date;
+begin
+ perform motel.require_owner();
+ return (select jsonb_agg(jsonb_build_object(
+ 'id',r.id,'code',r.code,'zone',r.zone,'rent',r.list_price,'defaults',motel.move_in_defaults(),'kind',r.room_kind,'condition',r.condition,'hold',h.id,
+ 'lease',l.id,'first',l.rent_covered_until,
+ 'members',(select jsonb_agg(jsonb_build_object('id',m.id,'name',p.display_name,'primary',m.is_primary) order by m.is_primary desc,m.joined_at)
+ from motel.lease_members m join motel.people p on p.id=m.person_id where m.lease_id=l.id and m.left_at is null),
+ 'next',(select min(due) from motel.room_billing_work(l.id,today) where not ready),
+ 'ready',(select min(due) from motel.room_billing_work(l.id,today) where ready),
+ 'month',date_trunc('month',today)::date
+ ) order by r.route_order nulls last) from motel.rooms r left join motel.leases l on l.room_id=r.id and l.status='active'
+ left join motel.holds h on h.room_id=r.id and h.state='active' and h.expires_at>now()
+);
+end $$;

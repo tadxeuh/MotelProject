@@ -76,6 +76,17 @@ before(async () => {
     ).water.value,
     328,
   )
+  await assert.rejects(
+    command('open_lease', { p: { ...payload, water: 320 } }),
+    /handover_decreased/,
+  )
+  const equal = await command('open_lease', {
+    p: { ...payload, water: 328, started: '2024-11-14T12:00:00+07:00' },
+  })
+  await db.query(
+    "update motel.leases set status='closed',ends_at='2024-11-15T09:00:00+07:00' where id=$1",
+    [equal.lease],
+  )
   const result = await command('open_lease', { p: payload })
   lease = result.lease
   ;[first, second, third] = await command('ensure_period', {
@@ -165,12 +176,49 @@ test('T05: 2.600.000 in draft and immutable snapshot; simultaneous issue', async
   await reading(second, 0, 'electricity', 500)
   await reading(second, 1, 'water', 347)
   const draft = (await call('get_billing_context', { lid: lease }))[1]
+  assert.equal(draft.projection.payable, 2800000)
+  assert.equal(draft.projection.opening, 200000)
+  assert.equal(draft.projection.paid, 0)
+  const adjusted = {
+    rent: 2000000,
+    electricity: -1000,
+    water: 2000,
+    internet: -3000,
+    fixed: 4000,
+    other: 5000,
+    discount: 7000,
+    reason: 'Điều chỉnh thử',
+  }
+  await assert.rejects(
+    command('save_draft_charges', {
+      pid: second,
+      v: 2,
+      overrides: { ...adjusted, reason: '' },
+    }),
+    /reason_required/,
+  )
+  await command('save_draft_charges', {
+    pid: second,
+    v: 2,
+    overrides: adjusted,
+  })
+  const changed = (await call('get_billing_context', { lid: lease }))[1]
+  assert.equal(changed.projection.total, 2600000)
+  assert.deepEqual(
+    changed.lines
+      .filter((x) => x.kind.startsWith('adjust_'))
+      .map((x) => x.amount),
+    [-1000, 2000, -3000, 4000, 5000, -7000],
+  )
+  assert.equal(changed.lines.find((x) => x.kind === 'water').end, 347)
+  assert.equal(changed.lines.find((x) => x.kind === 'water').unit_price, 15000)
+  await command('save_draft_charges', { pid: second, v: 3, overrides: {} })
   assert.equal(
     draft.lines.reduce((sum, item) => sum + item.amount, 0),
     2600000,
   )
   const [result, conflict] = await race(
-    'select public.issue_invoice($1,$2,2) result',
+    'select public.issue_invoice($1,$2,4) result',
     [uuid(), second],
     [uuid(), second],
   )
@@ -178,6 +226,8 @@ test('T05: 2.600.000 in draft and immutable snapshot; simultaneous issue', async
   invoice = result.invoice
   const snapshot = (await detail(invoice)).snapshot
   assert.equal(snapshot.total, 2600000)
+  assert.equal(snapshot.payable, 2800000)
+  assert.match(snapshot.issued_on, /^\d{4}-\d{2}-\d{2}$/)
   assert.equal(snapshot.rent_from, '2024-12-15')
   assert.equal(snapshot.rent_to, '2025-01-15')
   await assert.rejects(
@@ -230,6 +280,25 @@ test('T06/T29: same payment replay, chosen period and nợ cũ', async () => {
   assert.equal(data.targets.find((t) => t.id === opening).balance, 200000)
 })
 test('T27/T34: keep or reset deadline, immutable snapshot and reversal after revision', async () => {
+  // A historical issuance fixture to exercise 19/12 → 26/12.
+  await db.query(
+    "update motel.invoices set issued_at='2024-12-18T12:00:00+07:00',billing_snapshot=jsonb_set(billing_snapshot,'{issued_on}',to_jsonb('2024-12-18'::text)) where id=$1",
+    [invoice],
+  )
+  await assert.rejects(
+    command('mark_received', {
+      iid: invoice,
+      received: '2024-12-17T23:59:59+07:00',
+    }),
+    /invalid_received/,
+  )
+  await assert.rejects(
+    command('mark_received', {
+      iid: invoice,
+      received: '2999-12-17T00:00:00+07:00',
+    }),
+    /invalid_received/,
+  )
   const received = '2024-12-19T20:00:00+07:00'
   assert.equal((await detail(invoice)).overdue, false)
   assert.equal(
@@ -267,15 +336,21 @@ test('T27/T34: keep or reset deadline, immutable snapshot and reversal after rev
       overrides: { rent: 2000000, reason: 'Kiểm bản mới' },
     })
   ).invoice
-  assert.equal((await detail(revision)).due, null)
+  const reset = await detail(revision)
+  assert.equal(reset.due, null)
+  await assert.rejects(
+    command('mark_received', { iid: revision, received }),
+    /invalid_received/,
+  )
+  const today = reset.snapshot.issued_on
   assert.equal(
     (
       await command('mark_received', {
         iid: revision,
-        received: '2024-12-22T09:00:00+07:00',
+        received: today + 'T00:00:00+07:00',
       })
     ).due,
-    '2024-12-29',
+    (await one('select ($1::date+7)::text day', [today])).day,
   )
   assert.equal(
     (
@@ -323,6 +398,13 @@ test('T30: receipt, concurrent credit, refund and reject reversal shortfall', as
     await command('refund_credit', args, k),
   )
   assert.equal((await detail(next)).credit, 0)
+  const revisedEarlier = await command('revise_invoice', {
+    iid: revision,
+    overrides: { rent: 2000000, reason: 'Đối chiếu kỳ cũ' },
+  })
+  assert.equal((await detail(revisedEarlier.invoice)).snapshot.prior, 0)
+  assert.ok((await detail(next)).balance > 0)
+
   await assert.rejects(command('refund_credit', args), /credit_unavailable/)
   await assert.rejects(
     command('reverse_payment', {
@@ -374,6 +456,51 @@ test('Zero is an actual reading; stale Auth must be reconfirmed', async () => {
   await db.query('update auth.sessions set created_at=now() where id=$1', [
     session,
   ])
+})
+test('Overview separates missing readings and review-ready rooms', async () => {
+  const started = await one(
+    "select (date_trunc('month',now() at time zone 'Asia/Ho_Chi_Minh')-interval '1 month')::date::text d",
+  )
+  const catalog = await rooms()
+  const room = catalog.find((r) => r.code === 'A2')
+  const result = await command('open_lease', {
+    p: {
+      room: room.id,
+      started: started.d + 'T00:00:00+07:00',
+      primary: 'Chờ duyệt',
+      others: [],
+      confirmed: true,
+      deposit: 0,
+      rent: 0,
+      electricity: 0,
+      water: 0,
+      electricPrice: 0,
+      waterPrice: 0,
+      internetPrice: 0,
+      lines: 0,
+      fixed: 0,
+    },
+  })
+  // This task tests reporting, using only the first schedule even on date-overflow boundaries.
+  const firstMonth = (
+    await one(
+      'select first_billing_month::text d from motel.leases where id=$1',
+      [result.lease],
+    )
+  ).d
+  const [pid] = await command('ensure_period', {
+    lid: result.lease,
+    billing_month: firstMonth,
+  })
+  assert.ok(pid)
+  assert.ok((await rooms()).find((r) => r.id === room.id).next)
+  await reading(pid, 0, 'electricity', 0)
+  await reading(pid, 1, 'water', 0)
+  const latest = await rooms()
+  assert.equal(latest.length, 51)
+  assert.equal(latest.filter((r) => r.kind === 'regular').length, 50)
+  assert.ok(latest.find((r) => r.id === room.id).ready)
+  assert.equal(latest.find((r) => r.id === room.id).next, null)
 })
 test('Owner boundary, duplicate bank reference and revoked session', async () => {
   const tenant = api()

@@ -85,6 +85,10 @@ for (const [width, height, code] of [
       .getByRole('button', { name: code + ' Cần ghi', exact: true })
       .click()
     await page.getByLabel('Kỳ danh nghĩa').selectOption({ label: '01/01/2025' })
+    await page.screenshot({
+      path: info.outputPath('reading-' + width + '.png'),
+      fullPage: true,
+    })
     await page.getByLabel(/Điện · Chỉ số mới/).fill('500')
     await page.getByRole('button', { name: 'Lưu số điện' }).click()
     await expect(page.getByText('Phát sinh 2.480.000 đ')).toBeVisible()
@@ -92,6 +96,11 @@ for (const [width, height, code] of [
     await page.getByRole('button', { name: 'Lưu số nước' }).click()
     await expect(page.getByText('Phát sinh 2.600.000 đ')).toBeVisible()
     await expect(page.getByText('339 → 347 · 8 × 15.000 đ')).toBeVisible()
+    await expect(page.getByText('Tổng cần trả 2.815.000 đ')).toBeVisible()
+    await page.screenshot({
+      path: info.outputPath('draft-' + width + '.png'),
+      fullPage: true,
+    })
     await page.getByRole('button', { name: 'Phát hành phiếu' }).click()
     await expect(page.getByText('Chờ khách nhận')).toBeVisible()
     await expect(page.getByText('Phát sinh 2.600.000 đ')).toBeVisible()
@@ -121,13 +130,55 @@ for (const [width, height, code] of [
         true,
       )
     }
-    await page.getByLabel('Ngày khách nhận phiếu').fill('2025-01-20')
+    await expect(page.getByText('Tổng cần trả 2.815.000 đ')).toBeVisible()
+    const received = await page.getByLabel('Ngày khách nhận phiếu').inputValue()
+    const due = new Date(received + 'T00:00:00Z')
+    due.setUTCDate(due.getUTCDate() + 7)
+    const deadline =
+      'Hạn ' + due.toISOString().slice(0, 10).split('-').reverse().join('/')
+    await expect(page.getByLabel('Ngày khách nhận phiếu')).toHaveAttribute(
+      'min',
+      received,
+    )
     await page.getByRole('button', { name: 'Xác nhận nhận phiếu' }).click()
-    await expect(page.getByText(/Hạn 27\/01\/2025/)).toBeVisible()
+    await expect(page.getByText(deadline, { exact: false })).toBeVisible()
     await page.getByText('Thu tiền và điều chỉnh').click()
-    await page.getByLabel('Số tiền', { exact: true }).fill('1000000')
-    await page.getByLabel('Số phân bổ').fill('1000000')
+    await page.getByRole('button', { name: 'Thu đủ Kỳ 01/12/2024' }).click()
+    await expect(page.getByLabel('Số tiền', { exact: true })).toHaveValue(
+      '215000',
+    )
+    await page.getByLabel('Phân bổ Kỳ 01/12/2024').fill('100000')
+    await page.getByLabel('Phân bổ Kỳ 01/01/2025').fill('1000000')
+    await page.getByLabel('Số tiền', { exact: true }).fill('1200000')
+    await expect(
+      page.getByText('Chưa phân bổ 100.000 đ', { exact: true }),
+    ).toBeVisible()
+    await expect(
+      page.getByText('Dư 215.000 đ · Còn lại 115.000 đ'),
+    ).toBeVisible()
+    await page
+      .getByRole('checkbox', { name: 'Xác nhận giữ 100.000 đ chưa phân bổ' })
+      .check()
+    await page.screenshot({
+      path: info.outputPath('payment-' + width + '.png'),
+      fullPage: true,
+    })
     await page.getByRole('button', { name: 'Xác nhận thao tác' }).click()
     await expect(page.getByText(/Còn thu kỳ 1\.600\.000 đ/)).toBeVisible()
+    await expect(page.getByText(/Dư khả dụng 100\.000 đ/)).toBeVisible()
+    await expect(page.getByText(/Thực thu · 1\.200\.000 đ/)).toHaveCount(1)
+    await page.getByLabel('Thao tác').selectOption('revise_invoice')
+    await page.getByLabel('Giảm trừ', { exact: true }).fill('100000')
+    await page.getByLabel('Lý do').fill('Giảm theo xác nhận thử')
+    await page
+      .getByLabel('Mật khẩu xác thực lại')
+      .fill(process.env.MT02_PASSWORD!)
+    await page.getByRole('button', { name: 'Xác nhận thao tác' }).click()
+    await expect(page.getByText('Phát sinh 2.500.000 đ')).toBeVisible()
+    await expect(page.getByText(deadline, { exact: false })).toBeVisible()
+    await expect(page.getByText(/Còn thu kỳ 1\.500\.000 đ/)).toBeVisible()
+    await page.getByLabel('Phiên bản phiếu').selectOption({ label: 'Bản 1' })
+    await expect(page.getByText('Tổng cần trả 2.815.000 đ')).toBeVisible()
+    await expect(page.getByText('Phát sinh 2.600.000 đ')).toBeVisible()
   })
 }

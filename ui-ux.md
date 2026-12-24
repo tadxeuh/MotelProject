@@ -87,7 +87,7 @@ Kỳ sau hiển thị “Đã tính tạm 9 m³” ngay cạnh mốc thật. Đ�
 
 ### M05 · Chi tiết phiếu · F04–05 · T05
 
-Đầu phiếu gồm phòng, tháng, hạn, trạng thái và số còn trả hiện tại. Chạm Chi tiết để xem chỉ số cũ → mới, lượng, đơn giá, Internet, phí cố định và khoản khác. Hiện nhãn nước tạm và cách đối soát ngay trên phiếu. Tách dư trước, phát sinh, tiền đã thu, còn lại. Bản phát hành có ngày chốt và số tiền lúc xuất. Dữ liệu thu sau đó nằm trong lịch sử.
+Đầu phiếu gồm phòng, tháng, hạn, trạng thái và số còn trả hiện tại. Chạm Chi tiết để xem chỉ số cũ → mới, lượng, đơn giá, Internet, phí cố định và khoản khác. Hiện nhãn nước tạm và cách đối soát ngay trên phiếu. Tách dư trước, phát sinh, tiền đã thu, còn lại. Bản phát hành có ngày chốt và số tiền lúc xuất. Dữ liệu thu sau đó nằm trong lịch sử. Nháp hiển thị ngày xuất dự kiến và tổng cần trả từ máy chủ. Bản chốt giữ ngày xuất, dư kỳ trước, phát sinh, đã phân bổ và tổng cần trả riêng với công nợ hiện tại.
 
 Trước khi ghi nhận khách đã nhận phiếu, hiện “Chờ khách nhận”, không hiện quá hạn. Chủ ghi nhận ngày nhận có căn cứ. Hiện hạn sau 7 ngày, trễ từ ngày kế tiếp. Gửi lại không đặt lại hạn. Với bản điều chỉnh, mặc định giữ hạn nếu khách đã nhận. Chủ có thể chọn tính 7 ngày từ khi khách nhận bản mới. Chủ có Ghi nhận thu, Chia sẻ ảnh, PDF riêng. Nếu thiết bị không hỗ trợ chia sẻ tệp, chuyển sang tải file. Khách không thấy nút quản trị.
 
@@ -95,7 +95,7 @@ Trước khi ghi nhận khách đã nhận phiếu, hiện “Chờ khách nhậ
 
 Chọn tiền mặt hoặc chuyển khoản đã kiểm tra, nhập số thực nhận, thời điểm và ghi chú tùy chọn. Nút Thu đủ điền số còn thiếu, không tự lưu. Trước xác nhận, hiện phân bổ từng kỳ và số còn lại dự kiến. Vượt nợ, sai phòng hoặc số dư vừa đổi phải xem lại.
 
-Ví dụ T05–06: 1.7A phát sinh 2.600.000 đ, dư trước 200.000 đ, nhận 1.000.000 đ, còn 1.800.000 đ. Chủ chọn kỳ. Luôn hiện phần chưa phân bổ và lựa chọn giữ dư, dùng cho kỳ cụ thể hoặc hoàn. Mỗi lần thu có biên nhận riêng. Nếu mất phản hồi, hiện “Đang kiểm tra lần thu” và dùng lại khóa thao tác.
+Ví dụ T05–06: 1.7A phát sinh 2.600.000 đ, dư trước 200.000 đ, nhận 1.000.000 đ, còn 1.800.000 đ. Chủ có thể phân bổ nhiều kỳ trong một lần thu, xem dư sau phân bổ và xác nhận phần chưa phân bổ. Luôn hiện phần chưa phân bổ và lựa chọn giữ dư, dùng cho kỳ cụ thể hoặc hoàn. Mỗi lần thu có biên nhận riêng. Nếu mất phản hồi, hiện “Đang kiểm tra lần thu” và dùng lại khóa thao tác.
 
 ### M07 sơ đồ · M08 chi tiết · M10 nhận khách · F01 · T03–04
 

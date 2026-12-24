@@ -48,7 +48,9 @@ jobs:
             test -s test-results/*/"$name.png"
           done
           for width in 360 390 1440; do
-            test -s test-results/*/"billing-$width.png"
+            for state in reading draft billing payment; do
+              test -s test-results/*/"$state-$width.png"
+            done
             test -s test-results/*/"T05-$width.png"
             test -s test-results/*/"T05-$width.pdf"
             for step in members rates confirm receipt; do

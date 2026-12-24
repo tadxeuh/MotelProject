@@ -1,6 +1,10 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import BillingSheet, { type Line, type Sheet } from './BillingSheet'
+import BillingSheet, {
+  type Line,
+  type Projection,
+  type Sheet,
+} from './BillingSheet'
 import { local, type Room } from '../leases/api'
 import { dateLabel, money, day, timeZone } from '../../lib/format'
 
@@ -28,7 +32,8 @@ type Period = {
   lines: Line[]
   electricity: number | null
   water: number | null
-  override: { rent?: number; reason?: string; ack?: boolean }
+  projection: Projection
+  override: Overrides
 }
 type Target = {
   id: string
@@ -48,7 +53,7 @@ type Payment = {
 }
 type Detail = {
   period: string
-  snapshot: Sheet
+  snapshot: Sheet & { overrides: Overrides }
   state: string
   received: string | null
   due: string | null
@@ -150,11 +155,69 @@ type Common = {
   submit: (c: BillingCommand) => Promise<void>
   locked: boolean
 }
+const adjustments = {
+  rent: 'Tiền phòng thay thế',
+  electricity: 'Điều chỉnh điện (+/−)',
+  water: 'Điều chỉnh nước (+/−)',
+  internet: 'Điều chỉnh Internet (+/−)',
+  fixed: 'Điều chỉnh phí cố định (+/−)',
+  other: 'Phí khác',
+  discount: 'Giảm trừ',
+}
+type ChargeKey = keyof typeof adjustments
+type Overrides = Partial<Record<ChargeKey, number>> & {
+  reason?: string
+  ack?: boolean
+}
+const chargeKeys = Object.keys(adjustments) as ChargeKey[]
+
+function readOverrides(form: FormData) {
+  const override: Overrides = {
+    reason: String(form.get('reason')),
+    ack: form.has('ack'),
+  }
+  for (const k of chargeKeys) {
+    const raw = form.get(k)
+    if (raw !== null && raw !== '') override[k] = Number(raw)
+  }
+  return override
+}
+
+function AdjustmentFields({ value }: { value: Overrides }) {
+  return (
+    <>
+      <p>Để trống để dùng cách tính gốc của khoản đó.</p>
+      {chargeKeys.map((key) => (
+        <label key={key}>
+          {adjustments[key]}
+          <input
+            name={key}
+            type="number"
+            step="1"
+            inputMode={
+              ['rent', 'other', 'discount'].includes(key)
+                ? 'numeric'
+                : 'decimal'
+            }
+            min={['rent', 'other', 'discount'].includes(key) ? 0 : undefined}
+            defaultValue={value[key]}
+          />
+        </label>
+      ))}
+      <label>
+        <input name="ack" type="checkbox" defaultChecked={value.ack} /> Đã đối
+        chiếu tiền tháng đầu
+      </label>
+    </>
+  )
+}
+const targetName = (target: Target) =>
+  target.opening ? 'Mở sổ' : 'Kỳ ' + dateLabel(target.month!)
+
 function Draft({ p, room, submit, locked }: Common & { p: Period }) {
   const missing =
     p.lines.filter((l) => l.kind === 'electricity' || l.kind === 'water')
       .length !== 2
-  const total = p.lines.reduce((sum, l) => sum + l.amount, 0)
   return (
     <>
       <p>Ngày hẹn {dateLabel(p.scheduled)}</p>
@@ -202,10 +265,10 @@ function Draft({ p, room, submit, locked }: Common & { p: Period }) {
         )
       })}
       <BillingSheet
-        sheet={{ room: room.code, month: p.month, lines: p.lines, total }}
+        sheet={{ ...p.projection, room: room.code, month: p.month }}
       />
       <details>
-        <summary>Điều chỉnh tiền phòng kỳ này</summary>
+        <summary>Điều chỉnh khoản tính kỳ này</summary>
         <form
           onSubmit={(e) => {
             const f = fields(e)
@@ -214,34 +277,20 @@ function Draft({ p, room, submit, locked }: Common & { p: Period }) {
               args: {
                 pid: p.id,
                 v: p.version,
-                overrides: {
-                  rent: Number(f.get('rent')),
-                  reason: f.get('reason'),
-                  ack: f.has('ack'),
-                },
+                overrides: readOverrides(f),
               },
             })
           }}
         >
-          <label>
-            Tiền phòng
-            <input
-              name="rent"
-              type="number"
-              inputMode="numeric"
-              min="0"
-              step="1"
-              required
-              defaultValue={p.lines[0]?.amount}
-            />
-          </label>
+          <AdjustmentFields value={p.override} />
           <label>
             Lý do
-            <input name="reason" required maxLength={300} />
-          </label>
-          <label>
-            <input name="ack" type="checkbox" /> Đã đối chiếu tiền tháng đầu,
-            xác nhận khi phát sinh thuê bổ sung
+            <input
+              name="reason"
+              required
+              maxLength={300}
+              defaultValue={p.override.reason}
+            />
           </label>
           <button className="link" disabled={locked}>
             Lưu điều chỉnh
@@ -362,6 +411,7 @@ function Invoice({
                 <input
                   type="date"
                   name="received"
+                  min={detail.snapshot.issued_on}
                   max={day(new Date())}
                   defaultValue={day(new Date())}
                   required
@@ -373,6 +423,7 @@ function Invoice({
             </form>
           )}
           <Finance
+            key={iid}
             room={room}
             iid={iid}
             detail={detail}
@@ -405,6 +456,26 @@ function Finance({
   const [action, setAction] = useState<BillingCommand['name']>('record_payment')
   const [authError, setAuthError] = useState('')
   const [verifying, setVerifying] = useState(false)
+  const [amount, setAmount] = useState('')
+  const [allocations, setAllocations] = useState<Record<string, string>>({})
+  const targets = detail.targets.filter((t) => t.balance > 0)
+  const allocated = targets.reduce(
+    (sum, t) => sum + Number(allocations[t.id] || 0),
+    0,
+  )
+  const unallocated = Number(amount) - allocated
+  const invalidAllocations = targets.some(
+    (t) => Number(allocations[t.id] || 0) > t.balance,
+  )
+  function fillBalance(id: string) {
+    const target = targets.find((t) => t.id === id)
+    if (!target) return
+    const next = { ...allocations, [id]: String(target.balance) }
+    setAllocations(next)
+    setAmount(
+      String(targets.reduce((sum, t) => sum + Number(next[t.id] || 0), 0)),
+    )
+  }
   const sensitive = action !== 'record_payment'
   const allocating = action === 'record_payment' || action === 'apply_credit'
   const paid = action === 'record_payment' || action === 'refund_credit'
@@ -430,18 +501,18 @@ function Finance({
         setVerifying(false)
       }
     }
-    const target = detail.targets.find((t) => t.id === f.get('target'))
-    const n = Number(f.get('allocation'))
     const p = {
       amount: Number(f.get('amount')),
       method: f.get('method'),
       reference: f.get('reference'),
       reason: f.get('reason'),
       payment: f.get('payment'),
-      allocations:
-        target && n > 0
-          ? [{ id: target.id, invoice: target.invoice, amount: n }]
-          : [],
+      allocations: allocating
+        ? targets.flatMap((t) => {
+            const n = Number(allocations[t.id] || 0)
+            return n > 0 ? [{ id: t.id, invoice: t.invoice, amount: n }] : []
+          })
+        : [],
     }
     await submit(
       action === 'revise_invoice'
@@ -449,11 +520,7 @@ function Finance({
             name: action,
             args: {
               iid,
-              overrides: {
-                rent: Number(f.get('rent')),
-                reason: f.get('reason'),
-                ack: f.has('ack'),
-              },
+              overrides: readOverrides(f),
               keep_due: f.has('keep'),
             },
           }
@@ -469,7 +536,11 @@ function Finance({
           className="block w-full"
           value={action}
           disabled={locked || verifying}
-          onChange={(e) => setAction(e.target.value as BillingCommand['name'])}
+          onChange={(e) => {
+            setAction(e.target.value as BillingCommand['name'])
+            setAmount('')
+            setAllocations({})
+          }}
         >
           <option value="record_payment">Ghi nhận thu</option>
           <option value="apply_credit">Dùng tiền dư</option>
@@ -485,6 +556,8 @@ function Finance({
               Số tiền
               <input
                 name="amount"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
                 type="number"
                 inputMode="numeric"
                 min="1"
@@ -494,36 +567,54 @@ function Finance({
           )}
           {allocating && (
             <>
-              <label>
-                Đích phân bổ
-                <select
-                  className="block w-full"
-                  name="target"
-                  defaultValue={detail.period}
-                >
-                  {action === 'record_payment' && (
-                    <option value="">Giữ chưa phân bổ</option>
-                  )}
-                  {detail.targets
-                    .filter((t) => t.balance > 0)
-                    .map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.opening ? 'Mở sổ' : 'Kỳ ' + dateLabel(t.month!)} ·{' '}
-                        {money(t.balance)}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label>
-                Số phân bổ
-                <input
-                  name="allocation"
-                  type="number"
-                  min="0"
-                  inputMode="numeric"
-                  defaultValue={0}
-                />{' '}
-              </label>
+              <h3>Phân bổ theo kỳ</h3>
+              {targets.map((t) => (
+                <div key={t.id} className="my-3 border-b border-gray-200 pb-2">
+                  <label>
+                    Phân bổ {targetName(t)}
+                    <input
+                      type="number"
+                      min="0"
+                      max={t.balance}
+                      step="1"
+                      inputMode="numeric"
+                      value={allocations[t.id] ?? ''}
+                      onChange={(e) =>
+                        setAllocations((prev) => ({
+                          ...prev,
+                          [t.id]: e.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                  <p>
+                    Dư {money(t.balance)} · Còn lại{' '}
+                    {money(t.balance - Number(allocations[t.id] || 0))}
+                  </p>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => fillBalance(t.id)}
+                  >
+                    Thu đủ {targetName(t)}
+                  </button>
+                </div>
+              ))}
+              <p>Đã chọn phân bổ {money(allocated)}</p>
+              {unallocated < 0 || invalidAllocations ? (
+                <p role="alert">Phân bổ vượt số tiền hoặc dư của kỳ.</p>
+              ) : (
+                <p>Chưa phân bổ {money(unallocated)}</p>
+              )}
+              {action === 'record_payment' && unallocated > 0 && (
+                <label key={unallocated}>
+                  <input type="checkbox" required /> Xác nhận giữ{' '}
+                  {money(unallocated)} chưa phân bổ
+                </label>
+              )}
+              {action === 'apply_credit' && unallocated > 0 && (
+                <p>Phân bổ hết số tiền dư đã chọn.</p>
+              )}
             </>
           )}
           {paid && (
@@ -558,20 +649,7 @@ function Finance({
           )}
           {action === 'revise_invoice' && (
             <>
-              <label>
-                Tiền phòng thay thế
-                <input
-                  name="rent"
-                  type="number"
-                  min="0"
-                  inputMode="numeric"
-                  defaultValue={detail.snapshot.lines[0]?.amount}
-                  required
-                />
-              </label>
-              <label>
-                <input name="ack" type="checkbox" /> Đã đối chiếu tiền tháng đầu
-              </label>
+              <AdjustmentFields value={detail.snapshot.overrides} />
               {detail.received && (
                 <label>
                   <input name="keep" type="checkbox" defaultChecked /> Giữ ngày
@@ -598,7 +676,17 @@ function Finance({
             </>
           )}
           {authError && <p role="alert">{authError}</p>}
-          <button className="cta">Xác nhận thao tác</button>
+          <button
+            className="cta"
+            disabled={
+              allocating &&
+              (unallocated < 0 ||
+                invalidAllocations ||
+                (action === 'apply_credit' && unallocated !== 0))
+            }
+          >
+            Xác nhận thao tác
+          </button>
         </fieldset>
       </form>
     </details>

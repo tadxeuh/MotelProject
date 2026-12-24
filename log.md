@@ -97,7 +97,7 @@ MT-00 | Đã rà soát thiết kế, chưa triển khai sản phẩm. Chờ ch�
 MT-01 | Chủ đã nghiệm thu M01, PR #1 squash merge vào main tại 087b6f0. Bản thử npm run dev dùng dữ liệu giả. Hồi quy T01–02 khi tích hợp, giữ production tắt demo. Chưa triển khai thật.
 MT-02 | Chủ đã nghiệm thu, PR #3 squash merge vào main tại 51704ab. Supabase local, giữ hồi quy Auth, SQL và nhận phòng.
 
-MT-03 | Luồng một phòng qua Supabase local: mốc thực, nháp BILLING, phát hành, PNG/PDF, nhận phiếu và sổ thu. Dùng npm run test:db và npm run test:integration trên DB thử sạch. Chờ chủ rà soát.
+MT-03 | Luồng một phòng qua Supabase local: mốc thực, nháp BILLING, phát hành, PNG/PDF, nhận phiếu và sổ thu. Dùng npm run test:db và npm run test:integration trên DB thử sạch. Đã cập nhật F01–F07 theo review PR #4. Chờ rà soát độc lập.
 
 Giữ tối đa một dòng hiện hành cho mỗi MT. Trong lần bàn giao thay dòng có cùng mã, không chép lại lịch sử.
 

@@ -135,7 +135,7 @@ begin
     chunk:=chunk||case when units=1 and tens>1 then 'mốt'
                      when units=5 and tens>0 then 'lăm' else digits[units+1] end;
    end if;
-   result:=trim(chunk||' '||scales[g])||case when result='' then '' else ' '||result end;
+   result:=trim(trim(chunk)||' '||scales[g])||case when result='' then '' else ' '||result end;
   end if;
   g:=g+1;
  end loop;

@@ -80,6 +80,7 @@ async function savePdf(sheet: Sheet, due: string | null, name: string) {
   }
 
   paragraph(sheet.property, 10)
+  y += 3
   paragraph('PHIẾU THANH TOÁN', 19)
   if (sheet.revision) paragraph('Phiên bản ' + sheet.revision)
   y += 2

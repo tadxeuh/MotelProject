@@ -60,9 +60,9 @@ export function billMetadata(sheet: Sheet) {
 
 export function lineNotes(line: Line) {
   return [
-    line.start !== null && line.end !== null ? 'Cũ → mới · tiêu thụ' : null,
+    line.start !== null && line.end !== null ? 'Cũ đến mới · tiêu thụ' : null,
     line.start !== null && line.end !== null
-      ? `${quantity(line.start)} → ${quantity(line.end)} · ${quantity(line.quantity)} × ${money(line.unit_price)}`
+      ? `${quantity(line.start)} đến ${quantity(line.end)} · ${quantity(line.quantity)} × ${money(line.unit_price)}`
       : null,
     line.source === 'estimate' ? 'Chỉ số ước tính' : null,
     line.reason ? 'Lý do: ' + line.reason : null,

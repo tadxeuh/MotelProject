@@ -105,7 +105,7 @@ for (const [width, height, code] of [
     await page.getByLabel(/Nước · Chỉ số mới/).fill('347')
     await page.getByRole('button', { name: 'Lưu số nước' }).click()
     await expect(page.getByText('Phát sinh 2.600.000 đ')).toBeVisible()
-    await expect(page.getByText('339 → 347 · 8 × 15.000 đ')).toBeVisible()
+    await expect(page.getByText('339 đến 347 · 8 × 15.000 đ')).toBeVisible()
     await expect(page.getByText('Tổng cần trả 2.815.000 đ')).toBeVisible()
     await page.screenshot({
       path: info.outputPath('draft-' + width + '.png'),

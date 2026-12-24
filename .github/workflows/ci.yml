@@ -38,7 +38,7 @@ jobs:
         run: |
           set -o pipefail
           npm run test:db | tee sql-results.txt
-      - run: npm run test:integration -- --reporter=list,html
+      - run: npm run test:integration -- --reporter=list,html,github
         env:
           PLAYWRIGHT_HTML_OPEN: never
       - name: Verify review evidence
@@ -67,6 +67,7 @@ jobs:
             pdftotext -layout "$1" - > "billing-text-$width.txt"
             grep -F 'PHIẾU THANH TOÁN' "billing-text-$width.txt"
             grep -F 'Khách thử' "billing-text-$width.txt"
+            grep -F '339 đến 347' "billing-text-$width.txt"
             grep -F 'Hai triệu tám trăm mười lăm nghìn đồng' "billing-text-$width.txt"
             grep -F '2.815.000 đ' "billing-text-$width.txt"
             grep -F 'Thanh toán trong 7 ngày kể từ ngày nhận phiếu.' "billing-text-$width.txt"

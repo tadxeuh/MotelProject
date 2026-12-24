@@ -58,6 +58,7 @@ jobs:
             done
           done
       - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() }}
         with:
           name: review-${{ github.event.pull_request.head.sha }}
           path: |

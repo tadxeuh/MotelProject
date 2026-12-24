@@ -350,7 +350,7 @@ test('T27/T34: keep or reset deadline, immutable snapshot and reversal after rev
         received: today + 'T00:00:00+07:00',
       })
     ).due,
-    (await one('select ($1::date+7)::text day', [today])).day,
+    (await one('select ($1::date+7)::text expected_due', [today])).expected_due,
   )
   assert.equal(
     (

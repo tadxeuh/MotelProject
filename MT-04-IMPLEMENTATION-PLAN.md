@@ -275,3 +275,52 @@ Do not invent answers. Technical options may be recommended with trade-offs.
 **Planning status: Ready for PM review, not ready for build.**
 
 The largest risk is not the route UI; it is the financial lifecycle of provisional water across invoice revisions, unpaid invoices and historical meter changes. Resolve and test that domain contract first. Only then implement backend, followed by the route UI.
+
+
+## 12. PM review · first pass
+
+**Decision: Conditional approval for continued design; NOT approved for build.**
+
+### Strengths
+- Correctly starts from existing schema/RPC/UI rather than proposing a parallel subsystem.
+- Identifies the central risk as provisional-water financial lifecycle, not route UI.
+- Preserves invoice snapshots and payment allocations.
+- Separates MT-04 from MT-05–09 and keeps T26 owned by MT-02.
+- Includes explicit stop conditions and a no-production-data boundary.
+
+### Findings requiring resolution
+
+| ID | Severity | Finding | Required correction / evidence |
+|---|---|---|---|
+| PM-01 | Critical | The plan identifies estimate/invoice lifecycle but does not yet specify a canonical quantity ledger or prove how effective invoice revisions are selected. | Compare two designs: derive billed quantity from effective invoice snapshots/lines, or maintain an append-only estimate settlement ledger linked to invoice revision. Show consistency constraints and duplicate protection. Do not create both as competing sources of truth. |
+| PM-02 | Critical | The plan says a reconciliation creates an adjustment/revision but does not fully distinguish an estimate that was only draft from one already issued. | Add explicit examples: draft-only estimate is not billed; issued estimate is billed regardless of cash received; superseded invoice contributes zero if replaced; replacement contributes only its effective quantity. |
+| PM-03 | High | Price change handling is marked for investigation but no default safe behavior is specified. | Recommend blocking automatic monetary reconciliation and requiring owner review when the estimate and actual periods have different effective water rates, unless an approved policy defines rate treatment. |
+| PM-04 | High | Historical backfill and meter replacement may affect multiple later periods. | Specify a dependency/invalidation strategy: identify affected open/issued periods, preserve issued snapshots, and require adjustment/review before downstream issuance. |
+| PM-05 | High | Route eligibility needs a precise definition when electricity is actual but water is estimated, or vice versa. | Separate visit status, per-meter status, billable readiness and invoice readiness. Provide a truth table for actual/estimate/missing combinations. |
+| PM-06 | Medium | The implementation sequence has phases but no bounded work packages or relative effort. | Split backend and UI into reviewable slices; estimate S/M/L with uncertainty and dependencies. Do not invent calendar dates. |
+| PM-07 | Medium | No explicit operational fallback if route recording is interrupted mid-run. | Confirm session-only form retention, refresh behavior and what happens after tab closure. Do not silently promise persistence beyond the approved UI requirement. |
+
+### Financial arithmetic that must be reflected in acceptance tests
+
+Assume a constant water rate of 15,000 VND/m³ solely for these synthetic examples:
+
+1. Baseline 328; estimate 9 is issued; actual 345. Actual consumption = 17; billed provisional = 9; delta = +8 m³; adjustment = +120,000 VND.
+2. Baseline 328; estimate 9 is issued; actual 334. Actual consumption = 6; billed provisional = 9; delta = -3 m³; credit adjustment = -45,000 VND.
+3. Baseline 328; estimates 9 and 7 are both issued; actual 349. Actual consumption = 21; billed provisional = 16; delta = +5 m³; adjustment = +75,000 VND.
+4. Baseline 328; estimate 9 exists only in an unissued draft; actual 345. Billed provisional = 0; bill the full 17 m³ = 255,000 VND. Do not subtract the draft estimate.
+5. Estimate 9 was issued but later superseded by an effective revision containing estimate 7. Actual 345 means actual consumption 17 less effective billed provisional 7 = +10 m³. Do not count 9 + 7.
+6. Estimate 9 is issued but unpaid or partially paid. It remains 9 m³ billed for reconciliation; cash collection does not change the quantity delta.
+
+These calculations define quantity/amount arithmetic only. They do not approve a policy for rate changes, tax treatment or automatic cash refunds.
+
+### PM gate
+
+Before build authorization, the plan must:
+- Select one canonical source for effective billed provisional quantity.
+- Specify invoice-revision selection and duplicate prevention.
+- Add the actual/estimate/missing readiness truth table.
+- Specify historical backfill and meter-replacement impact handling.
+- Identify owner-review conditions for rate changes and ambiguous chains.
+- Map each requirement to exact SQL, Vitest and Playwright acceptance evidence after implementation discovery is complete.
+
+**PM verdict:** the discovery is useful and directionally correct. It is not yet implementation-ready. Resolve PM-01 through PM-05 and update the plan before creating a build prompt.

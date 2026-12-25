@@ -460,3 +460,127 @@ Before build authorization, the plan must contain:
 - Exact proposed SQL and E2E tests, based on full caller/migration discovery.
 
 **PM verdict:** The plan now has a defensible preferred direction, but a critical technical proof remains: the existing invoice/payment model must support negative reconciliation without corrupting invoice totals, allocations, or lease credit. No build prompt until that is demonstrated with SQL-level design and tests.
+
+
+## 14. PM review · round 3 (financial model and build gate)
+
+**Decision: Conditional approval of the proposed domain direction. Still NOT approved for build until the final contract items below are incorporated and Product Owner approves.**
+
+### 14.1 Canonical quantity source
+
+Select one source of truth:
+
+- The immutable `invoice_lines` belonging to the one effective `invoices.state='issued'` revision per period.
+- An estimate in an unissued draft does not count as billed.
+- An invoice in `superseded` or `void` state does not count.
+- An issued invoice counts regardless of receipt/payment state.
+- When revised, the old invoice is superseded and the new issued revision alone contributes its quantity.
+
+Use `invoice_lines.basis_snapshot` to freeze the estimate metadata. Do not add a mutable settlement ledger in parallel.
+
+The current schema permits `invoice_lines.quantity` and `basis_snapshot`, and the invoice revision flow preserves old lines while changing the old invoice state to superseded. This makes an effective-invoice query feasible, subject to SQL proof and tests.
+
+### 14.2 Recommended minimal data extension
+
+The current `readings` schema has `source='estimate'` but no dedicated `estimated_qty` or `basis` columns. Do not overload `end_actual` with an estimate.
+
+Preferred minimal design for technical validation:
+- Add nullable `estimated_qty numeric(14,3)` to readings, constrained to be present only for water estimate rows and nonnegative.
+- Add nullable `basis jsonb` to readings to retain calculation source, anchor reading, source period IDs/values, rounding method/version and manual reason.
+- Keep `end_actual` NULL for estimate rows.
+- Use `invoice_lines.quantity` and `unit_price` as the frozen issued billed quantity/rate.
+- Copy the relevant basis into `invoice_lines.basis_snapshot` at issue/revision time.
+- Derive the effective billed provisional quantity from effective issued invoice lines, grouped by anchor reading + meter segment, not from a mutable settled_qty counter.
+- Do not add `settled_qty` unless a demonstrated query/performance or partial-settlement requirement cannot be met by deriving from invoice lines. If added later, it must be a cache/projection, never an independent source of truth.
+
+This is the PM preferred design, not a final schema approval. The engineer must prove the constraints, trigger behavior and migration path against the full schema.
+
+### 14.3 Actual invoice representation and no-double-billing
+
+For the period in which actual water is obtained, represent the physical measurement and the prior provisional deduction transparently:
+
+- Actual water line: gross actual consumption (A), with actual meter start/end and reading reference.
+- Prior estimate offset line: (-E), where (E) is the total quantity from effective issued provisional invoice lines tied to the same anchor and meter segment.
+- Net current water amount: ((A-E) \times P), only when the water rate is unchanged and approved.
+- Snapshot the gross quantity, estimate invoice/revision references, offset quantity, net quantity, rate and calculation version.
+
+This means the current invoice shows the real meter movement while the net charge across all effective invoices is correct. Do not instead bill gross (A) and then add a second adjustment of (A-E).
+
+**Negative delta:** a negative offset/credit line is technically representable in `invoice_lines` because its amount column has no positive-only check, but the complete billing projection, PDF renderer, `charge_total`, `balance_targets`, `lease_balance` and `available_credit` behavior must be proven. Do not assume the database model supports an unrestricted negative invoice.
+
+Recommended bounded rule for MT-04:
+1. If the net water delta is negative but the complete new invoice total remains nonnegative, issue the invoice with a separate negative water-reconciliation line and immutable basis.
+2. If the complete invoice total would be negative, block automatic issuance and create a `needs_review` owner decision. Do not create a negative receivable, payment, refund or credit_apply automatically.
+3. If the rate differs from the estimate rate, block automatic monetary reconciliation and require owner approval.
+4. If the provisional estimate invoice was superseded, count only the effective revision's quantity.
+5. If the estimate existed only in draft, (E=0).
+
+This bounded approach supports T08's reduction example without redesigning the entire finance ledger in MT-04. A general-purpose tenant credit-note system remains a separately scoped finance enhancement unless Product Owner approves it as a go-live blocker.
+
+### 14.4 Worked examples at constant approved rate 15,000 VND/m³
+
+| Case | Gross actual A | Effective issued estimate E | Net delta | Water adjustment |
+|---|---:|---:|---:|---:|
+| Issued estimate 9, actual 345 from 328 | 17 | 9 | +8 | +120,000 VND |
+| Issued estimate 9, actual 334 from 328 | 6 | 9 | -3 | -45,000 VND |
+| Issued estimates 9 and 7, actual 349 from 328 | 21 | 16 | +5 | +75,000 VND |
+| Draft-only estimate 9, actual 345 from 328 | 17 | 0 | +17 | +255,000 VND |
+| Estimate 9 superseded by effective estimate 7; actual 345 | 17 | 7 | +10 | +150,000 VND |
+| Issued estimate 9 unpaid/part-paid; actual 345 | 17 | 9 | +8 | +120,000 VND |
+
+These are water-line adjustments, not total invoice totals. Test the full invoice projection with rent and other charges to establish whether the resulting invoice remains nonnegative.
+
+### 14.5 Required SQL proof before implementation
+
+The technical design must provide pseudocode or SQL for:
+
+1. Selecting exactly one effective issued invoice per period.
+2. Reading the estimate line and its immutable `basis_snapshot`.
+3. Grouping provisional quantities by anchor reading and meter ID.
+4. Excluding draft, superseded and void invoice revisions.
+5. Computing gross actual, effective estimate total and net delta.
+6. Preventing a second actual reconciliation against the same anchor.
+7. Handling a revision of an estimate invoice after a later actual reading has already been recorded.
+8. Blocking rate mismatch and negative-total outcomes for owner review.
+9. Locking lease/period/reading/invoice rows in a stable order to avoid concurrent duplicate reconciliation.
+
+Required uniqueness/invariant: one actual settlement outcome per anchor/meter segment. If a prior actual reconciliation exists, a retry must return the prior result; a correction must follow the explicit correction/revision workflow, not create a second settlement.
+
+### 14.6 Route readiness contract
+
+The route query must return separate derived fields:
+- `visit_status`: not_visited / in_progress / visited.
+- `electricity_status`: missing / actual / needs_review.
+- `water_status`: missing / estimate_draft / estimate_issued / actual / needs_review.
+- `billing_readiness`: not_ready / ready_with_estimate / ready_actual / blocked.
+- `invoice_state`: no_invoice / draft / issued.
+
+Do not store a duplicate room-level status if it can be derived from readings, invoice state and review flags.
+
+Estimate may make a period eligible for provisional BILLING only after explicit owner confirmation. Actual/estimate/missing combinations must be tested separately.
+
+### 14.7 Historical backfill and meter replacement
+
+- Meter selection is based on measurement time and meter segment, not `now()`.
+- Actual reading lineage uses the preceding actual anchor on the same meter.
+- Estimate rows reference the actual anchor but do not advance the actual baseline.
+- Backfilling an old period identifies all dependent subsequent readings and issued invoices.
+- If downstream issued records would be affected, block silent mutation and require owner review.
+- Meter replacement closes the old meter interval and opens a new interval atomically. No subtraction across meter IDs.
+- T33 must pass with old meter 70 kWh + new meter 50 kWh = 120 kWh.
+
+### 14.8 Build-ready checklist
+
+The implementation plan can be marked Ready for Build only when:
+- The effective invoice query is specified and proven against `revise_invoice`.
+- Estimate metadata and snapshot contract are final.
+- Gross actual and estimate offset produce no double billing.
+- Negative delta behavior and negative-total stop condition are explicit.
+- Rate mismatch behavior is explicit and approved.
+- One-settlement-per-anchor invariant is enforceable.
+- Route readiness truth table is included.
+- Historical backfill/meter replacement dependencies are specified.
+- Exact migration/RPC/UI/test file map is verified against the current main SHA.
+- Product Owner confirms any new financial policy.
+
+**PM round-3 verdict:** the preferred design is now bounded and implementable in principle. The remaining work is for the AI Engineer to validate the proposed SQL/query contracts and file map, then the Product Owner to approve the financial policy. Build authorization is still withheld.

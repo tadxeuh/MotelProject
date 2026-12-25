@@ -779,3 +779,16 @@ The technical plan is now sufficiently bounded to become build-ready after the P
 - **PO-MT04-06:** Approve that late historical readings affecting already-issued downstream periods are blocked for owner review rather than silently rewriting issued snapshots.
 
 Until these decisions are approved, the plan is technically specified but remains **Conditional – Not Build Authorized**. After approval, update this document's status to **Ready for Build**, freeze the baseline SHA, and generate a separate build prompt from the approved phase and file map.
+
+
+## 17. Consolidation note
+
+Sections 12–16 supersede earlier open-ended design alternatives and the preliminary stop-condition wording in Sections 9 and 11. The selected technical direction is:
+- Estimate metadata on the existing readings model (additive nullable fields).
+- Effective issued invoice lines + immutable basis snapshots as the sole billed-estimate source.
+- Actual gross water plus a separate negative estimate-offset line.
+- No automatic issue if invoice total would be negative.
+- Rate mismatch and downstream historical invalidation require owner review.
+- Session-only form retention; no persistent offline sync.
+
+The remaining blockers are Product Owner approvals PO-MT04-01 through PO-MT04-06, not an invitation for the implementation agent to choose business policy. Once approved, the engineer may freeze this plan and generate the build prompt without reopening settled design choices.

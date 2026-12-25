@@ -584,3 +584,198 @@ The implementation plan can be marked Ready for Build only when:
 - Product Owner confirms any new financial policy.
 
 **PM round-3 verdict:** the preferred design is now bounded and implementable in principle. The remaining work is for the AI Engineer to validate the proposed SQL/query contracts and file map, then the Product Owner to approve the financial policy. Build authorization is still withheld.
+
+
+## 15. Build-ready technical contract · proposed final form
+
+This section converts the PM findings into a bounded contract. It is still subject to Product Owner approval of the explicitly identified financial policies.
+
+### 15.1 One canonical billed-quantity source
+
+Use the effective issued invoice lines as the sole source for the quantity already billed provisionally.
+
+Definition:
+- Effective invoice = the invoice for a period with `state='issued'`. The unique partial index `issued_invoice` guarantees at most one effective issued invoice per period.
+- Draft estimate: not billed.
+- Superseded/void invoice: not effective and contributes zero.
+- Issued unpaid/part-paid invoice: fully billed quantity counts.
+- Revised estimate: only the new effective invoice's line quantity counts.
+
+The estimate invoice line must have:
+- `kind='water_estimate'`
+- `quantity = estimated_qty`
+- `unit_price = effective water rate at issue`
+- `reading_id = estimate reading id`
+- `basis_snapshot` with `source='estimate'`, meter_id, anchor_reading_id, anchor_value, source period IDs and values, rounding rule/version, rate_id, reason/actor if manual, and calculation timestamp.
+
+No additional mutable estimate ledger is required for the MVP. The `readings` row stores the estimate's auditable basis; the immutable issued `invoice_lines` row is the financial evidence of what was billed.
+
+### 15.2 Estimate storage contract
+
+Proposed additive migration:
+- Add `estimated_qty numeric(14,3)` nullable to `motel.readings`.
+- Add `basis jsonb` nullable to `motel.readings`.
+- Constraint: for `source='estimate'`, meter kind must be water, estimated_qty is non-null and >= 0, end_actual is null, and basis contains a valid anchor/meter reference. For non-estimate rows, estimated_qty must be null unless an explicitly approved import compatibility rule applies.
+- Estimate rows do not advance actual baseline and do not set `end_actual`.
+- Keep estimate draft as a reading row until invoice issue. Only the invoice line makes it billed.
+
+Do not add `settled_qty`, a second estimate ledger, a session table or offline queue in MT-04.
+
+### 15.3 Actual reading and estimate offset contract
+
+For an actual reading that closes the same anchor/meter chain:
+- Gross actual water line: `kind='water_actual'`, quantity (A), unit price (P), with actual reading reference and start/end in basis.
+- Estimate offset line: `kind='water_estimate_offset'`, quantity (E), unit price (P), amount (-E×P), with references to the effective estimate invoice lines and their revisions.
+- Net water charge on the actual-settlement invoice: ((A-E)×P), represented by the two visible lines.
+- Total of all effective invoices for the same physical consumption chain must equal (A×P) when the price is unchanged.
+
+This is a transparent gross-plus-offset representation. Do not create a second positive reconciliation line of ((A-E)) on top of gross actual (A).
+
+For zero delta, preserve the actual measurement evidence. The issue flow may create a zero-value reconciliation line or record a no-charge settlement outcome, but it must mark the anchor as settled exactly once. The plan's SQL contract must decide which representation gives the best auditability without violating the current invoice-line schema.
+
+### 15.4 Negative delta and credit boundary
+
+- A negative offset amount is allowed at the invoice-line level only if the complete invoice `charge_total` remains >= 0.
+- If the full invoice total would be negative, do not issue a negative invoice, create a refund, or create a credit_apply payment. Return a domain error `reconciliation_credit_exceeds_invoice` and require owner review.
+- A negative water line may reduce rent/other positive lines in the same invoice; it must remain separately labelled and auditable.
+- The resulting period balance and lease balance must be recomputed using the effective issued invoice only. Existing payment allocations remain associated with the period and must not be duplicated or silently moved.
+- Owner review may choose a separately approved finance adjustment workflow; MT-04 does not automate a cash refund.
+
+**Product Owner confirmation required:** approve this bounded rule for a negative water delta. If not approved, T08's negative case cannot be automated and must remain blocked for owner-reviewed manual adjustment.
+
+### 15.5 Rate-change boundary
+
+If the water rate on the actual settlement period differs from the rate captured on any effective estimate invoice line in the same anchor chain:
+- Do not automatically calculate a monetary offset.
+- Show gross actual quantity, effective estimated quantity, each historical rate and proposed quantity delta.
+- Set `needs_review`.
+- Require owner approval and an explicit adjustment amount/reason under the existing invoice revision workflow.
+- Do not rewrite or reprice prior invoices.
+
+This follows the existing database.md rule that rate changes require owner review. No new rate policy is invented.
+
+### 15.6 SQL query contract
+
+The engineer must implement and test a query equivalent to the following logical steps (final SQL names/types may differ after exact schema verification):
+
+1. Resolve the target period and lease under lock.
+2. Resolve the meter segment valid for the target measurement timestamp.
+3. Resolve the actual anchor reading for that meter segment.
+4. Select effective estimate invoice lines by joining:
+   - `invoice_lines` → `invoices` where invoice state = `issued`
+   - `invoice_lines.kind='water_estimate'`
+   - `basis_snapshot.anchor_reading_id = anchor.id`
+   - `basis_snapshot.meter_id = meter.id`
+5. Sum estimate quantities from those effective issued lines only.
+6. Do not join payments to this quantity query.
+7. Compute gross actual quantity and delta.
+8. Reject if a settlement record/actual reading already closed the same anchor chain, except an idempotent retry with the original command key.
+9. Lock the lease, period and relevant anchor/invoice rows in a consistent order before writing.
+10. Snapshot the effective estimate invoice IDs/revisions/line IDs and the summed quantity into the new actual settlement invoice line basis.
+
+### 15.7 Idempotency and one-settlement invariant
+
+- Use the existing `motel.claim/finish` command pattern for all mutating RPCs.
+- Request fingerprint includes period, meter, anchor, actual reading, estimate decision and rate/version inputs.
+- Same key/same payload returns original result.
+- Same key/different payload returns `request_conflict`.
+- A second command with a new key for an already settled anchor returns `anchor_already_settled` or an explicit correction-required error.
+- A database uniqueness constraint or equivalent locked invariant must enforce one actual settlement per anchor + meter segment. Do not rely on a frontend disabled button.
+
+### 15.8 Reading readiness and UI contract
+
+Derived statuses (not duplicated as a room-level persisted state):
+
+| Electricity | Water | Visit | Billing readiness |
+|---|---|---|---|
+| Missing | Missing | Not visited | Not ready |
+| Actual | Missing | In progress | Not ready |
+| Missing | Actual | In progress | Not ready |
+| Actual | Estimate draft | Visited/needs confirmation | Not ready for issue |
+| Actual | Estimate issued | Visited | Ready with provisional label if owner confirms issue |
+| Actual | Actual | Visited | Ready actual, subject to validations |
+| Actual | Needs review | Visited | Blocked |
+| Estimate | Any | Invalid | Blocked; electricity estimate prohibited |
+
+UI must display actual, estimate draft, estimate issued and needs-review distinctly. A room visit count is not the same as a room billable-ready count.
+
+### 15.9 Proposed file-level change map
+
+Existing files verified in repository:
+- `supabase/migrations/20261201000700_regular_billing.sql` contains baseline, base_charges, issue_invoice and readiness logic.
+- `supabase/migrations/20261201000800_finance_commands.sql` contains invoice revision, allocation and lease credit logic.
+- `src/features/billing/BillingRoom.tsx` contains single-room reading/billing UI.
+- `src/features/billing/BillingSheet.tsx` and `src/features/billing/export.ts` render/export invoice lines.
+- `src/features/leases/api.ts` contains room overview API/types.
+- `supabase/tests/billing.test.mjs` is the current finance/billing regression suite.
+- `tests/e2e/billing.spec.ts` is the current billing E2E suite.
+
+Proposed new/changed files (Codex must confirm exact structure before implementation):
+| File | Action | Purpose |
+|---|---|---|
+| `supabase/migrations/20261201000900_meter_reading_workflow.sql` | Create | Add estimate basis, baseline, reconciliation, meter replacement and route RPCs |
+| `supabase/tests/meter_readings.test.mjs` | Create | SQL tests for estimate, invoice revision, reconciliation, meter segments, idempotency |
+| `src/features/readings/api.ts` | Create | Typed route/readings RPC client |
+| `src/features/readings/ReadingRoute.tsx` | Create | Mobile route and progress UI |
+| `src/features/readings/ReadingRoute.css` | Create if needed | Feature styles only if existing styling conventions require it |
+| `src/features/billing/BillingRoom.tsx` | Modify | Integrate estimate/actual states and preserve existing MT-03 behavior |
+| `src/features/billing/BillingSheet.tsx` | Modify | Render actual gross + estimate offset lines and labels |
+| `src/features/billing/export.ts` | Modify | Ensure PNG/PDF preserve line labels, signs and basis presentation |
+| `src/features/leases/api.ts` | Modify only if needed | Reuse room catalog/route_order without duplicate data source |
+| `supabase/tests/billing.test.mjs` | Modify | Add MT-03 regression for issued invoice revision/payment allocations |
+| `tests/e2e/reading-route.spec.ts` | Create | T07/T21–T24 route workflow |
+| `tests/e2e/billing.spec.ts` | Modify | Regression for provisional BILLING and invoice display |
+
+Do not blindly follow proposed filenames if repository conventions or the discovery brief show a better existing module. Any deviation must be explained in the implementation plan before coding.
+
+### 15.10 Phase work packages and effort
+
+| Slice | Deliverable | Relative effort | Acceptance gate |
+|---|---|---|---|
+| S0 | Final contract, query proof, PO decisions | M | PM/PO approve |
+| S1 | Meter segment + historical baseline resolver | L | Historical/backfill and T33 SQL tests |
+| S2 | Estimate row/basis + estimate invoice line | L | T28 and draft/issued/revision SQL tests |
+| S3 | Actual gross + effective estimate offset + one-settlement invariant | L | T08/T19 and all six financial examples |
+| S4 | Rate mismatch and owner-review error path | M | Rate-change and negative-total tests |
+| S5 | Route RPC and derived readiness | M | T21–T24 SQL tests |
+| S6 | Mobile route UI and retry | M | T07/T21–T24 Playwright |
+| S7 | Invoice UI/PNG/PDF integration | M | PDF extraction and invoice visual/content regression |
+| S8 | Full regression, review and delivery | M | Local Quality Gate + CI exact SHA |
+
+Relative estimates only; no calendar dates.
+
+### 15.11 Final build acceptance matrix
+
+| Requirement | Evidence required |
+|---|---|
+| T07 | Playwright: skip B, failed C save, retain values, retry same request key, no duplicate |
+| T08 positive | SQL: 328 + issued estimate 9 → actual 345; net +8 m³; amount +120,000 at synthetic 15,000 rate |
+| T08 negative | SQL: 328 + issued estimate 9 → actual 334; net -3 m³; -45,000 water line; total invoice remains nonnegative or blocks with owner-review error |
+| T19 | SQL: issued estimates 9 + 7; actual 349; effective estimate 16; net +5 m³ exactly once |
+| Draft-only | SQL: estimate draft 9; actual 345; billed estimate 0; actual 17 m³ |
+| Revision | SQL: estimate 9 invoice superseded by revision estimate 7; only 7 counted |
+| Unpaid/partial | SQL: issued estimate quantity counts fully regardless of payment allocations |
+| Rate change | SQL/E2E: no automatic monetary reconciliation; needs_review |
+| T21 | SQL: exact 50 unique regular rooms in route_order, waiting excluded |
+| T22 | Playwright: 14-room sample, eligible 12-room sequence and route transitions |
+| T23 | SQL: Asia/Ho_Chi_Minh due boundary; no early display |
+| T24 | Playwright: electricity/water independent; missing is not zero |
+| T26 | Existing MT-02 test suite passes unchanged |
+| T28 | SQL: zero/one/two/three history periods, exclusions and 8.67→9 |
+| T33 | SQL: 70 + 50 = 120 kWh; zero new-meter start valid |
+| Invoice revision | SQL: old snapshot immutable; exactly one effective invoice |
+| Payment allocation | SQL: allocations unchanged by estimate settlement; balances correct |
+| Export | PDF text extraction and PNG/PDF content both show gross actual, estimate offset, net and basis label |
+
+## 16. Final PM gate and decisions
+
+The technical plan is now sufficiently bounded to become build-ready after the Product Owner confirms these explicit business policies:
+
+- **PO-MT04-01:** Approve deriving billed provisional quantity solely from effective issued invoice lines and their immutable basis snapshots; draft/superseded/void excluded, issued unpaid/part-paid included.
+- **PO-MT04-02:** Approve showing actual gross water and a separate negative estimate-offset line; issue automatically only if the complete invoice total remains nonnegative.
+- **PO-MT04-03:** Approve blocking automatic monetary reconciliation when rates differ, requiring owner review.
+- **PO-MT04-04:** Approve blocking automatic issuance when the total invoice would be negative; no automatic refund or credit_apply in MT-04.
+- **PO-MT04-05:** Approve session-only input retention; no guarantee after tab/browser close and no persistent offline queue.
+- **PO-MT04-06:** Approve that late historical readings affecting already-issued downstream periods are blocked for owner review rather than silently rewriting issued snapshots.
+
+Until these decisions are approved, the plan is technically specified but remains **Conditional – Not Build Authorized**. After approval, update this document's status to **Ready for Build**, freeze the baseline SHA, and generate a separate build prompt from the approved phase and file map.

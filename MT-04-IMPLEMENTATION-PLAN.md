@@ -300,6 +300,20 @@ The largest risk is not the route UI; it is the financial lifecycle of provision
 | PM-06 | Medium | The implementation sequence has phases but no bounded work packages or relative effort. | Split backend and UI into reviewable slices; estimate S/M/L with uncertainty and dependencies. Do not invent calendar dates. |
 | PM-07 | Medium | No explicit operational fallback if route recording is interrupted mid-run. | Confirm session-only form retention, refresh behavior and what happens after tab closure. Do not silently promise persistence beyond the approved UI requirement. |
 
+| PM-08 | Critical | Current `base_charges()` bills gross actual consumption from the actual reading. If an earlier estimate was already issued, simply adding a reconciliation adjustment to this gross actual line would double-bill the quantity. | The current-period water charge must represent the net billable delta (actual consumption minus effective provisional quantity already billed against the same actual anchor), while retaining gross start/end/actual consumption in the immutable basis snapshot. Demonstrate positive, negative and zero deltas. Do not both bill gross actual and add/subtract the estimate again. |
+
+### Additional critical finding: prevent gross-consumption double billing
+
+The existing `base_charges()` creates a water line using `end_actual - start_actual`. That is correct when no prior provisional quantity has been billed. It is not sufficient when an earlier issued invoice already billed an estimate against the same actual anchor.
+
+Required invariant: across all effective issued invoices linked to one actual anchor, the net billed water quantity/amount must equal the actual measured consumption at the applicable approved rate, subject to explicit rate-change review. The current invoice must bill only the remaining delta; it must not bill gross actual consumption again.
+
+The implementation plan must model separately:
+- Gross actual consumption from the physical meter readings.
+- Provisional quantity already billed on effective issued invoice revisions.
+- Net quantity/amount to bill or credit in the reconciliation invoice.
+- The immutable basis snapshot tying the adjustment to the actual anchor and prior effective estimate invoice lines.
+
 ### Financial arithmetic that must be reflected in acceptance tests
 
 Assume a constant water rate of 15,000 VND/m³ solely for these synthetic examples:
@@ -323,4 +337,4 @@ Before build authorization, the plan must:
 - Identify owner-review conditions for rate changes and ambiguous chains.
 - Map each requirement to exact SQL, Vitest and Playwright acceptance evidence after implementation discovery is complete.
 
-**PM verdict:** the discovery is useful and directionally correct. It is not yet implementation-ready. Resolve PM-01 through PM-05 and update the plan before creating a build prompt.
+**PM verdict:** the discovery is useful and directionally correct. It is not yet implementation-ready. Resolve PM-01 through PM-08 and update the plan before creating a build prompt.

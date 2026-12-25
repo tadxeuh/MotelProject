@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import { local } from './api'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -29,6 +31,7 @@ export default function MoveIn({
   const {
     register,
     watch,
+    setValue,
     handleSubmit,
     trigger,
     formState: { errors },
@@ -46,6 +49,24 @@ export default function MoveIn({
     },
   })
   const start = watch('started')
+  const baseline = useQuery({
+    queryKey: ['handover', room.id, start],
+    enabled: step === 2 && !!start,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await local!
+        .rpc('get_handover_context', {
+          rid: room.id,
+          started: start + '+07:00',
+        })
+        .abortSignal(signal)
+      if (error) throw error
+      return data as Partial<
+        Record<'electricity' | 'water', { value: number; at: string }>
+      >
+    },
+    retry: false,
+  })
+
   const [year, month, date] = start.slice(0, 10).split('-').map(Number)
   const first = new Date(Date.UTC(year, month, date))
   const rent = watch('rent'),
@@ -103,14 +124,41 @@ export default function MoveIn({
                   <input
                     type="number"
                     min="0"
-                    step={step === 1 ? 1 : 0.001}
-                    inputMode={step === 1 ? 'numeric' : 'decimal'}
+                    step={1}
+                    inputMode="numeric"
                     {...register(name as keyof Input, { valueAsNumber: true })}
                   />
                 </label>
               ),
             )}
           </div>
+        )}
+        {step === 2 &&
+          (['electricity', 'water'] as const).map((kind) => {
+            const last = baseline.data?.[kind]
+            return (
+              last && (
+                <p key={kind}>
+                  {readings[kind]} · Mốc gần nhất {last.value}{' '}
+                  <button
+                    className="link"
+                    type="button"
+                    onClick={() =>
+                      setValue(kind, Math.trunc(last.value), {
+                        shouldValidate: true,
+                      })
+                    }
+                  >
+                    Dùng phần nguyên
+                  </button>
+                </p>
+              )
+            )
+          })}
+        {step === 2 && baseline.isError && (
+          <p role="alert">
+            Không tải được mốc gần nhất. Đối chiếu đồng hồ trước khi nhập.
+          </p>
         )}
         {step === 2 && (
           <>
@@ -124,7 +172,7 @@ export default function MoveIn({
               <b>Tổng nhận · {money(deposit + rent)}</b>
               <p className="mt-2">
                 Kỳ đầu dự kiến {first.toLocaleDateString('vi-VN', { timeZone })}{' '}
-                · Chỉ điện nước
+                · Tiền phòng mặc định 0
               </p>
             </div>
             <label>

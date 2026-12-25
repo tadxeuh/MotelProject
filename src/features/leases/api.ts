@@ -20,6 +20,7 @@ export type Room = {
   lease: string | null
   first: string | null
   next: string | null
+  ready: string | null
   month: string
   members: Member[] | null
   rent: number | null
@@ -42,11 +43,7 @@ export async function overview(signal: AbortSignal) {
 }
 
 const amount = z.int().min(0).max(999999999999)
-const reading = z
-  .number()
-  .nonnegative()
-  .max(99999999999)
-  .refine((v) => Number(v.toFixed(3)) === v)
+const reading = z.number().nonnegative().max(99999999999).int()
 export const schema = z.object({
   primary: z.string().trim().min(1).max(120),
   others: z

@@ -46,7 +46,7 @@ Phạm vi là một cơ sở cho thuê dài hạn do chủ trọ trực tiếp q
 | Mã | Quy tắc | Kiểm tra |
 |---|---|---|
 | R1 | Chủ đăng nhập vào Tổng quan. Thấy kỳ, số phòng, tiến độ, khoản thu và nợ. Chạm để lọc. Ô mã phòng chỉ dùng tìm kiếm | T01–02 |
-| R2 | Một đợt thuê có một đại diện. Thu riêng cọc và tháng đầu khi nhận phòng. Phiếu định kỳ đầu chỉ điện nước. Từ phiếu thứ hai thu tháng vừa ở. Không khai báo tạm trú ra ngoài | T03–04, T15, T25 |
+| R2 | Một đợt thuê có một đại diện. Thu riêng cọc và tháng đầu khi nhận phòng. Phiếu định kỳ đầu mặc định 0 tiền phòng, điện nước và dịch vụ áp dụng bình thường. Từ phiếu thứ hai thu tháng vừa ở. Điều chỉnh tiền phòng từng kỳ cần lý do. Không khai báo tạm trú ra ngoài | T03–04, T15, T25 |
 | R3 | Ghi từ ngày xuất phiếu dự kiến hoặc muộn hơn đến khi đủ số. A1–A4 sau lầu 2A, trước trệt B và lầu B. Phòng chờ ngoài tuyến. Ghi tiếp theo tuyến, bỏ qua và quay lại. Không mất số nhập nếu lưu lỗi. Nước không đọc được dùng mức tiêu thụ trung bình và ghi rõ tạm tính | T07–08, T19, T21–24, T26, T28, T33 |
 | R4 | BILLING chụp dữ liệu tại lúc phát hành. Ghi nhận khách nhận phiếu riêng, hạn sau 7 ngày. Chia sẻ PNG/PDF riêng, PDF tổng chỉ chủ | T05, T09–10, T20, T27, T34 |
 | R5 | Chủ xác nhận và chọn phân bổ từng lần. Dư do chủ quyết định. Tách cọc, mở sổ và doanh thu. Kỳ cuối lẻ không cộng thuê, phí vệ sinh theo thực tế. Trước 6 tháng chủ duyệt cọc | T06, T11, T16, T29–31, T35 |

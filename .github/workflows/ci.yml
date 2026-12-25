@@ -38,7 +38,7 @@ jobs:
         run: |
           set -o pipefail
           npm run test:db | tee sql-results.txt
-      - run: npm run test:integration -- --reporter=list,html
+      - run: npm run test:integration -- --reporter=list,html,github
         env:
           PLAYWRIGHT_HTML_OPEN: never
       - name: Verify review evidence
@@ -48,16 +48,40 @@ jobs:
             test -s test-results/*/"$name.png"
           done
           for width in 360 390 1440; do
+            for state in reading draft billing payment; do
+              test -s test-results/*/"$state-$width.png"
+            done
+            test -s test-results/*/"T05-$width.png"
+            test -s test-results/*/"T05-$width.pdf"
             for step in members rates confirm receipt; do
               test -s test-results/*/"move-in-$width-$step.png"
             done
           done
+      - name: Verify A5 vector PDFs and Vietnamese text
+        run: |
+          command -v pdftotext >/dev/null || { sudo apt-get update && sudo apt-get install -y poppler-utils; }
+          for width in 360 390 1440; do
+            set -- test-results/*/"T05-$width.pdf"
+            pdfinfo "$1" | awk '/Page size:/ { if ($3 < 419.52 || $3 > 419.54 || $5 < 595.27 || $5 > 595.29) exit 1; found=1 } END { if (!found) exit 1 }'
+            pdffonts "$1" | grep -E 'NotoBilling.*yes +(yes|no) +yes'
+            pdftotext -layout "$1" - > "billing-text-$width.txt"
+            grep -F 'PHIẾU THANH TOÁN' "billing-text-$width.txt"
+            grep -F 'Khách thử' "billing-text-$width.txt"
+            grep -F '339 đến 347' "billing-text-$width.txt"
+            grep -F 'Hai triệu tám trăm mười lăm nghìn đồng' "billing-text-$width.txt"
+            grep -F '2.815.000 đ' "billing-text-$width.txt"
+            grep -F 'Thanh toán trong 7 ngày kể từ ngày nhận phiếu.' "billing-text-$width.txt"
+            pdftotext -layout test-results/*/"confirmed-$width.pdf" - | grep -F 'Hạn thanh toán'
+          done
       - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() }}
         with:
           name: review-${{ github.event.pull_request.head.sha }}
           path: |
             sql-results.txt
+            billing-text-*.txt
             test-results/**/*.png
+            test-results/**/*.pdf
             playwright-report/
           retention-days: 7
           if-no-files-found: error

@@ -1,0 +1,111 @@
+@font-face {
+  font-family: 'Noto Billing';
+  src: url('./fonts/NotoSans-Regular.ttf') format('truetype');
+  font-display: swap;
+}
+
+.billing-sheet {
+  width: min(100%, 440px);
+  margin: 14px auto;
+  padding: 18px 12px;
+  background: #fff;
+  color: #18382f;
+  font:
+    13px / 1.45 'Noto Billing',
+    sans-serif;
+  border: 1px solid #d9e2dd;
+  border-top: 3px solid #124536;
+  overflow-wrap: anywhere;
+}
+
+.billing-sheet p {
+  margin: 0;
+}
+.billing-heading {
+  border-bottom: 1px solid #d9e2dd;
+  padding-bottom: 9px;
+}
+.billing-heading h2 {
+  margin: 3px 0 0;
+  font-size: 22px;
+  line-height: 1.2;
+  color: #124536;
+}
+.billing-meta {
+  margin: 12px 0;
+}
+.billing-meta div {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 6px;
+  padding: 2px 0;
+}
+.billing-meta dt,
+.billing-note {
+  color: #53655d;
+}
+.billing-meta dd {
+  margin: 0;
+}
+.billing-items {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 11px;
+}
+.billing-items thead {
+  color: #124536;
+}
+.billing-items th,
+.billing-items td {
+  padding: 5px 2px;
+  border-bottom: 1px solid #e0e7e3;
+  vertical-align: top;
+}
+.billing-items thead th:first-child {
+  width: 31%;
+}
+.billing-items thead th:nth-child(2) {
+  width: 12%;
+}
+.billing-items thead th:nth-child(3) {
+  width: 9%;
+}
+.billing-items th {
+  text-align: left;
+}
+.billing-items td:nth-child(n + 3),
+.billing-items thead th:nth-child(n + 3) {
+  text-align: right;
+}
+.billing-items small {
+  display: block;
+  font-size: 9px;
+  font-weight: normal;
+  color: #53655d;
+}
+.billing-summary {
+  margin: 10px 0 5px;
+}
+.billing-summary div,
+.billing-payable {
+  display: flex;
+  justify-content: space-between;
+  gap: 7px;
+}
+.billing-payable {
+  padding: 8px 0;
+  border-top: 1px solid #124536;
+  color: #124536;
+  font-weight: 700;
+}
+.billing-deadline {
+  padding-top: 8px;
+}
+.billing-sheet dl {
+  display: block;
+  padding: 0;
+}
+.billing-sheet dl div:nth-child(even) {
+  text-align: left;
+}

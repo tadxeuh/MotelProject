@@ -1,21 +1,39 @@
 # SheetProjMotel · Hướng dẫn AI
 
-Trả lời tiếng Việt. Chỉ review thì không sửa. Không tự build, push, deploy, gửi tin hay thay dữ liệu thật ngoài nhiệm vụ.
+Trả lời bằng tiếng Việt. Repository là nguồn xác nhận trạng thái dự án; không dựa riêng vào lịch sử chat hoặc trí nhớ AI.
 
-## Chọn ngữ cảnh
+## Quyền và ranh giới
+- Product Owner quyết định nghiệp vụ, scope, chi phí, nghiệm thu, merge và production release.
+- PM lập product brief, quản lý roadmap/rủi ro, review plan và prompt; không tự biến khuyến nghị thành quyết định đã duyệt.
+- Codex/AI Engineer discovery repository, lập implementation plan dựa trên code thật và triển khai theo plan đã duyệt.
+- Không tự build, push, deploy, gửi tin, thay dữ liệu thật hoặc merge ngoài nhiệm vụ được giao.
+- Chỉ review thì không sửa. Planning-only không sửa application code, migration hoặc dữ liệu.
+- Khi có mâu thuẫn nghiệp vụ, tiền, quyền hoặc scope, ghi finding và dừng phần bị ảnh hưởng; không tự suy diễn.
 
-- Chỉ mở skill liên quan trong `.agents/skills/`. Lập hoặc chỉnh kế hoạch dùng `motel-plan`, triển khai hoặc sửa lỗi dùng `motel-implement`, rà soát độc lập dùng `motel-review`. Ponytail chỉ khi được yêu cầu. Không cài Graphify mặc định.
-- Việc mới chạy `node tools/brief.mjs MT-04` với mã tương ứng. Bỏ mã để tìm việc. Thiếu Node tra `log.md`. Việc riêng của kit đi từ công cụ và test.
-- Chọn một chế độ đủ dùng. `--short` tra mã, `--resume` thêm gợi ý và bàn giao, `--impact` xem phụ thuộc khi đổi phần chung rồi kiểm tra nơi gọi.
-- Tái dùng ngữ cảnh còn đúng. Khi phục hồi, đối chiếu yêu cầu mới nhất, nhánh/HEAD, diff và bàn giao. Chỉ đọc phần thiếu, đổi hoặc mâu thuẫn. Không nạp cả repo, lịch sử chat, PDF cũ hay dữ liệu khách.
+## Khởi động mỗi task/conversation mới
+1. Xác nhận repository, branch, HEAD SHA và working tree. Không reset/ghi đè thay đổi chưa rõ chủ sở hữu.
+2. Đọc bàn giao hiện hành trong `log.md`; kiểm tra GitHub PR/CI nếu trạng thái mới nhất ảnh hưởng task.
+3. Xác định MT và mục tiêu. Chạy `node tools/brief.mjs <MT>`; dùng `--impact` khi đổi phần dùng chung, `--resume` khi phục hồi task, `--short` khi tra nhanh.
+4. Đọc skill liên quan trong `.agents/skills/` và chỉ các tài liệu cần thiết.
+5. Báo baseline, phạm vi, quyền được cấp và blocker trước khi thay đổi.
+6. Nếu branch/SHA khác baseline hoặc bàn giao, báo khác biệt và đánh giá tác động trước khi tiếp tục.
+
+## Skill và workflow
+- Plan: `motel-plan` + `.agents/workflows/PROJECT-GOVERNANCE.md`.
+- Implement: `motel-implement`.
+- Independent review: `motel-review`.
+- Ponytail chỉ khi được yêu cầu; không cài Graphify mặc định.
 
 ## Nguồn chuẩn
+- MT/T/bàn giao: `log.md`; mục tiêu và R: `PRD.md`; F: `flows.md`; UI: `ui-ux.md`.
+- ERD, tiền, chỉ số: `database.md`; transaction/RPC: `architecture.md`; quyền: `security.md`.
+- Roadmap/decision: `MASTER-ROADMAP.md`, `PRODUCT-DECISIONS.md`; code facts: `IMPLEMENTATION-BASELINE.md`.
+- Tài liệu không chứng minh code đã tồn tại. Nếu tài liệu và implementation khác nhau, ghi discrepancy. Với tiền/quyền, không tự quyết.
 
-- MT, T và bàn giao trong `log.md`. Phạm vi, Q và R trong `PRD.md`. F trong `flows.md`, tương tác trong `ui-ux.md`.
-- Tiền, ERD và 10 quyết định trong `database.md`, giao dịch trong `architecture.md` §3. Đọc mục S của `security.md` trước thay đổi quyền, tiền hoặc tệp. Nêu mâu thuẫn về tiền hoặc quyền trước khi quyết định.
+## Quy trình
+Planning: Product brief → Codex discovery & implementation plan → technical review → PM review → Product Owner approval.
+Build: approved plan → build prompt → prompt review → PO authorization → implementation → local quality gate → independent review → PR/CI → PO merge.
+Không gộp planning và build trong một prompt nếu chưa được giao rõ.
 
-## Bàn giao
-
-Implement → Verify → Self-review → PR → Owner review. Một MT, một nhánh, một PR. Khi được phép push, sửa tiếp trên cùng PR. Không đẩy thẳng main hay tự nghiệm thu.
-
-Báo ngắn kết quả, bằng chứng local và CI theo SHA, giới hạn, bước tiếp. Sau thay đổi MT có ý nghĩa, thay một dòng bàn giao hiện hành trong `log.md`. Bỏ qua hỏi đáp.
+## Delivery
+Một milestone, một branch, một PR. Không đẩy thẳng main, không tự nghiệm thu. Báo SHA, thay đổi, test có bằng chứng, CI đúng SHA, giới hạn và bước tiếp. Sau thay đổi milestone, cập nhật đúng dòng bàn giao trong log.md.

@@ -12,7 +12,7 @@
 | MT-03 | Một phòng từ số thực đến thu tiền | MT-02 Q3 | F02 F03 F04 F05 | R2 R3 R4 R5 | S1 S4 | T05 T06 T16 T25 T27 T29 T30 T34 | Bản tích hợp local, chờ chủ rà soát |
 | MT-04 | Ghi liên tục, đối soát tạm tính | MT-03 Q3 | F02 F03 | R3 | S1 S4 | T07 T08 T19 T21 T22 T23 T24 T26 T28 T33 | PR #7 draft, chờ review/CI HEAD cuối |
 | MT-05 | Xuất nhóm và chia sẻ riêng | MT-04 Q3 | F04 | R4 R7 | S1 S3 S4 | T09 T10 T20 T27 T34 | Chưa triển khai |
-| MT-06 | Quyết toán và bàn giao | MT-03 Q3 | F05 F06 | R2 R5 R7 | S1 S2 S4 | T04 T11 T31 T35 | Chưa triển khai |
+| MT-06 | Quyết toán và bàn giao | MT-03 Q3 | F05 F06 | R2 R5 R7 | S1 S2 S4 | T04 T11 T31 T35 | Nhánh feat/mt-06-checkout, chờ CI và review |
 | MT-07 | Cổng khách, phòng trống, chờ | MT-06 Q4 | F07 F01 F05 | R6 R7 | S1 S2 S3 S4 | T12 T17 T18 T27 | Chưa triển khai |
 | MT-08 | Gửi tự động và đối soát | MT-05 MT-07 Q4 | F04 F05 | R5 R7 | S1 S3 S4 S5 | T13 T27 | Sau MVP |
 | MT-09 | Chuyển nguồn dữ liệu | MT-05 MT-07 Q2 Q3 Q4 | F02 | R8 | S1 S2 S3 S4 S5 | T14 T32 T36 | Chưa triển khai |
@@ -100,6 +100,8 @@ MT-02 | Chủ đã nghiệm thu, PR #3 squash merge vào main tại 51704ab. Sup
 MT-03 | Luồng một phòng qua Supabase local: mốc thực, nháp BILLING, phát hành, PNG/PDF, nhận phiếu và sổ thu. PR #4 đã merge vào main tại 3c8f72c3e5de608b738c0e7abc7268aaa12f61ea ngày 25/12/2026. CI được báo cáo đạt trên SHA bàn giao. Chưa có xác nhận production deployment hoặc go-live.
 
 MT-04 | PR #7 draft trên branch feat/mt-04-reading-route: tuyến ghi số, nước tạm, đối soát theo phiếu hiệu lực, thay đồng hồ cơ bản và test hồi quy. CI của commit 5c6f6cd đạt; HEAD kế tiếp cần CI lại. Chưa independent review, chưa nghiệm thu, chưa merge hoặc triển khai production.
+
+MT-06 | PO chốt hai lựa chọn thu đủ/cho nợ kèm lý do và chỉ ghi hoàn cọc sau xác nhận thực chi. Nhánh feat/mt-06-checkout dựa PR #7: phiếu checkout kỳ lẻ, bù/hoàn cọc, bàn giao thu hồi quyền và test T11/T31/T35. Local gate và CI cần xác nhận; chưa independent review, nghiệm thu, merge hoặc production.
 
 Giữ tối đa một dòng hiện hành cho mỗi MT. Trong lần bàn giao thay dòng có cùng mã, không chép lại lịch sử.
 

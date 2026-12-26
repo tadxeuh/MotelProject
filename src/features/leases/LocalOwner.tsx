@@ -7,6 +7,7 @@ import { money, dateLabel } from '../../lib/format'
 import { local, overview, type Receipt, type Room, type Input } from './api'
 import MoveIn from './MoveIn'
 import ReadingRoute from '../readings/ReadingRoute'
+import Checkout, { type CheckoutCommand } from './Checkout'
 import './leases.css'
 
 export default function LocalOwner() {
@@ -60,6 +61,7 @@ export default function LocalOwner() {
 
 type Command =
   | BillingCommand
+  | CheckoutCommand
   | {
       name: 'open_lease' | 'update_lease_members' | 'ensure_period'
       args: Record<string, unknown>
@@ -81,6 +83,9 @@ const actions = {
   refund_credit: 'refund',
   reverse_payment: 'reverse',
   revise_invoice: 'revise',
+  open_checkout: 'open_checkout',
+  settle_deposit: 'settle_deposit',
+  complete_handover: 'complete_handover',
 } as const
 
 function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
@@ -215,6 +220,18 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                     'Số phân bổ vượt số thu hoặc dư của đích.',
                   bank_reference_required: 'Nhập mã giao dịch đã đối chiếu.',
                   reauth_required: 'Cần xác thực lại.',
+                  pending_regular: 'Cần hoàn tất các kỳ định kỳ đến hạn trước khi trả phòng.',
+                  checkout_unavailable: 'Đợt thuê đã có phiếu kỳ cuối hoặc đã đóng.',
+                  invalid_checkout: 'Kiểm tra số điện, nước cuối và phí vệ sinh.',
+                  cleaning_reason_required: 'Phí vệ sinh cần ghi lý do.',
+                  refund_not_confirmed: 'Chỉ ghi hoàn sau khi đã thực sự giao/chuyển tiền.',
+                  invalid_refund_method: 'Chọn cách hoàn; chuyển khoản cần mã giao dịch.',
+                  deposit_unavailable: 'Số cọc còn lại không đủ hoặc đã được xử lý.',
+                  deposit_unsettled: 'Cần bù hoặc hoàn hết cọc trước khi bàn giao.',
+                  debt_unresolved: 'Cần thu đủ, hoặc chọn cho nợ và ghi lý do.',
+                  credit_unresolved: 'Còn tiền dư chưa xử lý trước khi bàn giao.',
+                  early_checkout_approval_required: 'Chủ cần duyệt cọc khi trả trước sáu tháng.',
+                  checkout_required: 'Cần chốt số và phát hành phiếu kỳ cuối trước.',
                 } as Record<string, string>
               )[error.message] ??
                 (error.code === '23505'
@@ -418,6 +435,7 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                   submit={submit}
                   locked={locked}
                 />
+                <Checkout room={room} owner={owner} submit={submit} locked={locked} />
               </>
             ) : (
               room && (

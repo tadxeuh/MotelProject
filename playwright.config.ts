@@ -4,7 +4,7 @@ export default defineConfig({
   testDir: 'tests/e2e',
   testIgnore: process.env.MT02_EMAIL
     ? []
-    : ['**/move-in.spec.ts', '**/billing.spec.ts', '**/reading-route.spec.ts'],
+    : ['**/move-in.spec.ts', '**/billing.spec.ts', '**/reading-route.spec.ts', '**/group-billing.spec.ts'],
   use: {
     baseURL: 'http://127.0.0.1:5174',
     launchOptions: {

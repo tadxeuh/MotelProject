@@ -7,6 +7,7 @@ import { money, dateLabel } from '../../lib/format'
 import { local, overview, type Receipt, type Room, type Input } from './api'
 import MoveIn from './MoveIn'
 import ReadingRoute from '../readings/ReadingRoute'
+import GroupBilling from '../billing/GroupBilling'
 import './leases.css'
 
 export default function LocalOwner() {
@@ -93,6 +94,7 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
     refetchOnWindowFocus: true,
   })
   const [selected, select] = useState<Room>()
+  const [groupOpen, setGroupOpen] = useState(false)
   const [receipt, setReceipt] = useState<Receipt>()
   const [notice, notify] = useState('')
   const [pending, setPending] = useState(false)
@@ -300,6 +302,12 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
           <p>Đang tải phòng…</p>
         ) : !room && !receipt ? (
           <>
+            <button className="cta" onClick={() => setGroupOpen((value) => !value)}
+              aria-expanded={groupOpen}>Duyệt và xuất nhóm</button>
+            {groupOpen && <GroupBilling owner={owner} onRoom={(id) => {
+              select(rooms.data.find((r) => r.id === id))
+              setGroupOpen(false)
+            }} />}
             <ReadingRoute
               owner={owner}
               onRoom={(id) => select(rooms.data.find((r) => r.id === id))}

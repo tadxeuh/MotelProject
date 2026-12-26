@@ -129,6 +129,24 @@ async function race(sql, left, right) {
     await a.query('rollback')
   }
 }
+test('T21/T23/T24: route follows catalog, keeps oldest due work and independent meter status', async () => {
+  const route = await call('get_reading_route')
+  assert(route.every((stop) => stop.code && stop.routeOrder > 0))
+  assert.equal(new Set(route.map((stop) => stop.room)).size, route.length)
+  assert(!route.some((stop) => stop.code === null))
+  const catalog = (await db.query(
+    "select code from motel.rooms where room_kind='regular' order by route_order",
+  )).rows.map((row) => row.code)
+  assert.equal(catalog.length, 50)
+  assert.equal((await one("select count(*)::int n from motel.rooms where room_kind='waiting'")).n, 1)
+  const positions = route.map((stop) => catalog.indexOf(stop.code))
+  assert(positions.every((position, index) => index === 0 || position > positions[index - 1]))
+  const current = route.find((stop) => stop.lease === lease)
+  assert.equal(current?.period, first)
+  assert.equal(current?.electricity, 'missing')
+  assert.equal(current?.water, 'missing')
+  assert.equal(current?.readiness, 'not_ready')
+})
 test('T25: handover, integer-only and partial readings, late date and contract override', async () => {
   assert.equal(
     (await call('get_billing_context', { lid: lease }))[0].water,

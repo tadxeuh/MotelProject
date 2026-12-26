@@ -3,10 +3,19 @@ import { z } from 'zod'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+const validEndpoint = (() => {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'https:' ||
+      (import.meta.env.DEV && parsed.origin === 'http://127.0.0.1:54321')
+  } catch {
+    return false
+  }
+})()
 export const local =
-  url === 'http://127.0.0.1:54321' && key
+  validEndpoint && key
     ? createClient(url, key, {
-        auth: { persistSession: false, detectSessionInUrl: false },
+        auth: { persistSession: import.meta.env.PROD, detectSessionInUrl: false },
       })
     : null
 export type Member = { id: string; name: string; primary: boolean }

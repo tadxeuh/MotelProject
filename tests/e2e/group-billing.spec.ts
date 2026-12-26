@@ -22,7 +22,10 @@ test('T09/T10/T20: group issue isolates stale draft and exports only confirmed o
     return response.json()
   }
   const rooms = (await rpc('get_room_overview', {})) as { id: string; code: string; kind: string; lease: string | null }[]
-  const chosen = rooms.filter((room) => room.kind === 'regular' && !room.lease).slice(0, 3)
+  // Reserve rooms that other integration specs do not use; the shared
+  // isolated Supabase instance still runs the suites sequentially.
+  const chosen = ['1A', '3A', '4A'].map((code) => rooms.find((room) => room.code === code && room.kind === 'regular' && !room.lease)!)
+  expect(chosen.every(Boolean)).toBeTruthy()
   expect(chosen).toHaveLength(3)
   const periods: string[] = []
   for (const room of chosen) {
@@ -39,7 +42,7 @@ test('T09/T10/T20: group issue isolates stale draft and exports only confirmed o
   }
   await page.getByRole('button', { name: 'Duyệt và xuất nhóm' }).click()
   for (const room of chosen) await expect(page.getByRole('checkbox', { name: 'Chọn phòng ' + room.code })).toBeVisible()
-  await page.getByRole('button', { name: 'Chọn tất cả đủ điều kiện đang xem' }).click()
+  for (const room of chosen) await page.getByRole('checkbox', { name: 'Chọn phòng ' + room.code }).check()
   await expect(page.getByText('3 phiếu đã chọn', { exact: false })).toBeVisible()
   await rpc('save_draft_charges', { k: randomUUID(), pid: periods[2], v: 2,
     overrides: { reason: 'Thay đổi trên thiết bị thứ hai', other: 1000 } })

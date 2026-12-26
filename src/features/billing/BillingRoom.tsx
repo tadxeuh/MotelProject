@@ -12,6 +12,7 @@ const rpcNames = [
   'save_reading',
   'save_water_estimate',
   'confirm_water_estimate',
+  'replace_meter',
   'save_draft_charges',
   'issue_invoice',
   'mark_received',
@@ -227,9 +228,8 @@ const targetName = (target: Target) =>
 
 function Draft({ p, room, submit, locked }: Common & { p: Period }) {
   const estimate = p.lines.find((l) => l.kind === 'water_estimate')
-  const missing =
-    p.lines.filter((l) => l.kind === 'electricity' || l.kind === 'water' || l.kind === 'water_estimate')
-      .length !== 2
+  const missing = !p.lines.some((l) => l.kind === 'electricity') ||
+    !p.lines.some((l) => l.kind === 'water' || l.kind === 'water_estimate')
   return (
     <>
       <p>Ngày hẹn {dateLabel(p.scheduled)}</p>
@@ -301,6 +301,27 @@ function Draft({ p, room, submit, locked }: Common & { p: Period }) {
             {estimate.basis?.confirmed ? 'Đã xác nhận nước tạm' : `Xác nhận ${estimate.quantity} m³ tạm tính`}
           </button>
         )}
+      </details>
+      <details>
+        <summary>Thay đồng hồ</summary>
+        <p>Ghi số cuối trên đồng hồ cũ và số đầu trên đồng hồ mới. Số 0 hợp lệ.</p>
+        <form onSubmit={(event) => {
+          const form = fields(event)
+          void submit({ name: 'replace_meter', args: {
+            pid: p.id, v: p.version, meter_kind: String(form.get('kind')),
+            old_final: Number(form.get('old_final')),
+            new_initial: Number(form.get('new_initial')),
+            replaced_at: String(form.get('replaced_at')) + ':00+07:00',
+          } })
+        }}>
+          <label>Loại đồng hồ
+            <select name="kind"><option value="electricity">Điện</option><option value="water">Nước</option></select>
+          </label>
+          <label>Số cuối đồng hồ cũ<input name="old_final" type="number" min="0" step="1" required /></label>
+          <label>Số đầu đồng hồ mới<input name="new_initial" type="number" min="0" step="1" required /></label>
+          <label>Thời điểm thay<input name="replaced_at" type="datetime-local" required /></label>
+          <button className="link" disabled={locked}>Lưu thay đồng hồ</button>
+        </form>
       </details>
       <BillingSheet
         sheet={{ ...p.projection, room: room.code, month: p.month }}

@@ -71,6 +71,7 @@ const actions = {
   save_reading: 'reading',
   save_water_estimate: 'water_estimate',
   confirm_water_estimate: 'confirm_water_estimate',
+  replace_meter: 'replace_meter',
   save_draft_charges: 'draft_charges',
   issue_invoice: 'issue',
   mark_received: 'received',
@@ -195,6 +196,11 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                   estimate_mismatch: 'Lượng nước tạm khác trung bình lịch sử.',
                   estimate_reason_required: 'Cần nhập lượng tạm và lý do khi không có lịch sử.',
                   estimate_confirmation_required: 'Chủ cần xác nhận nước tạm trước khi phát hành.',
+                  replacement_review: 'Cần rà lại số và lịch sử trước khi thay đồng hồ.',
+                  reconciliation_rate_review: 'Đơn giá nước thay đổi. Chủ cần duyệt đối soát.',
+                  historical_downstream_review: 'Kỳ sau đã phát hành. Chủ cần duyệt số ghi muộn.',
+                  settled_estimate_revision_review: 'Phiếu tạm đã đối soát. Cần điều chỉnh có kiểm toán.',
+                  anchor_already_settled: 'Mốc nước này đã được đối soát.',
                   duplicate_rent_warning:
                     'Đối chiếu tiền tháng đầu để tránh thu trùng.',
                   stale_invoice:

@@ -24,6 +24,15 @@ declare p motel.periods; l motel.leases; m motel.meters; anchor motel.readings;
 begin
  select * into strict p from motel.periods where id=pid and kind='regular';
  select * into strict l from motel.leases where id=p.lease_id;
+ if exists(select from motel.periods earlier where earlier.lease_id=p.lease_id
+  and earlier.kind='regular' and earlier.billing_month<p.billing_month and earlier.state<>'issued')
+ then return null; end if;
+ select r.* into anchor from motel.readings r join motel.meters anchor_meter on anchor_meter.id=r.meter_id
+ where r.period_id=pid and r.source='import_anchor' and anchor_meter.kind=meter_kind
+ order by r.actual_at desc limit 1;
+ if anchor.id is not null then
+  return jsonb_build_object('meter',anchor.meter_id,'reading',anchor.id,'value',anchor.start_actual);
+ end if;
  -- Resolve the segment for the nominal measurement, never the meter active now.
  select * into m from motel.meters where room_id=l.room_id and kind=meter_kind
  and tstzrange(installed_at,retired_at,'[)') @>
@@ -41,6 +50,47 @@ begin
  'value',case when anchor.source='handover' then anchor.start_actual else anchor.end_actual end);
 end $$;
 
+-- One replacement per kind and period in the basic T33 workflow.
+create function public.replace_meter(k uuid,pid uuid,v int,meter_kind text,
+ old_final numeric,new_initial numeric,replaced_at timestamptz)
+ returns jsonb language plpgsql security definer set search_path='' as $$
+declare prior jsonb:=motel.claim('replace_meter',k,jsonb_build_array(pid,v,meter_kind,old_final,new_initial,replaced_at));
+ p motel.periods; l motel.leases; old_meter motel.meters; baseline jsonb; new_meter uuid;
+begin
+ if prior is not null then return prior; end if;
+ if v is null or meter_kind not in ('electricity','water') or old_final is null or new_initial is null
+ or old_final<>trunc(old_final) or new_initial<>trunc(new_initial) or new_initial<0 or
+ replaced_at is null or replaced_at>now() then raise exception 'invalid_replacement'; end if;
+ p:=motel.lock_billing(pid,v);
+ select * into strict l from motel.leases where id=p.lease_id;
+ if p.scheduled_on>(replaced_at at time zone 'Asia/Ho_Chi_Minh')::date
+ or exists(select from motel.readings r join motel.meters m on m.id=r.meter_id
+  where r.period_id=pid and m.kind=meter_kind and r.source in ('actual','import_anchor'))
+ or exists(select from motel.periods downstream where downstream.lease_id=p.lease_id
+  and downstream.kind='regular' and downstream.billing_month>p.billing_month and downstream.state='issued')
+ then raise exception 'replacement_review'; end if;
+ baseline:=motel.reading_baseline(pid,meter_kind);
+ if baseline is null or old_final<(baseline->>'value')::numeric then raise exception 'reconcile_baseline'; end if;
+ select * into old_meter from motel.meters where id=(baseline->>'meter')::uuid
+ and tstzrange(installed_at,retired_at,'[)') @> (replaced_at-interval '1 microsecond') for update;
+ if old_meter.id is null or old_meter.room_id<>l.room_id then raise exception 'replacement_review'; end if;
+ insert into motel.readings(period_id,meter_id,segment_no,source,start_actual,end_actual,
+  previous_actual_reading_id,actual_at,recorded_by)
+ values(pid,old_meter.id,1,'actual',(baseline->>'value')::numeric,old_final,
+  (baseline->>'reading')::uuid,replaced_at-interval '1 microsecond',auth.uid());
+ update motel.meters set retired_at=replaced_at where id=old_meter.id;
+ insert into motel.meters(room_id,kind,installed_at)
+ values(l.room_id,meter_kind,replaced_at) returning id into new_meter;
+ insert into motel.readings(period_id,meter_id,segment_no,source,start_actual,actual_at,recorded_by)
+ values(pid,new_meter,2,'import_anchor',new_initial,replaced_at,auth.uid());
+ update motel.periods set draft_version=v+1 where id=pid;
+ return motel.finish('replace_meter',k,'period',pid,jsonb_build_object('version',v+1,'meter',new_meter));
+end $$;
+revoke all on function public.replace_meter(uuid,uuid,int,text,numeric,numeric,timestamptz)
+ from public,anon,authenticated;
+grant execute on function public.replace_meter(uuid,uuid,int,text,numeric,numeric,timestamptz)
+ to authenticated;
+
 create function public.save_water_estimate(k uuid,pid uuid,v int,requested numeric,reason text default null)
  returns jsonb language plpgsql security definer set search_path='' as $$
 declare prior jsonb:=motel.claim('water_estimate',k,jsonb_build_array(pid,v,requested,reason));
@@ -54,6 +104,9 @@ begin
  if baseline is null then raise exception 'reconcile_baseline'; end if;
  if exists(select from motel.readings rd where rd.period_id=pid and rd.meter_id=(baseline->>'meter')::uuid
   and rd.source='actual') then raise exception 'actual_already_recorded'; end if;
+ if exists(select from motel.periods downstream where downstream.lease_id=p.lease_id
+  and downstream.kind='regular' and downstream.billing_month>p.billing_month
+  and downstream.state='issued') then raise exception 'historical_downstream_review'; end if;
  select count(*),round(avg(quantity)),coalesce(jsonb_agg(jsonb_build_object('period',history.period_id,
   'quantity',history.quantity) order by history.billing_month),'[]'::jsonb)
  into count_history,historical,source_periods from (
@@ -125,7 +178,10 @@ begin
   and downstream.state='issued') then raise exception 'historical_downstream_review'; end if;
  insert into motel.readings(period_id,meter_id,segment_no,source,start_actual,end_actual,
  previous_actual_reading_id,actual_at,recorded_by)
- values(pid,(baseline->>'meter')::uuid,1,'actual',(baseline->>'value')::numeric,
+ values(pid,(baseline->>'meter')::uuid,
+  case when exists(select from motel.readings anchor where anchor.id=(baseline->>'reading')::uuid
+   and anchor.period_id=pid and anchor.source='import_anchor') then 3 else 1 end,
+  'actual',(baseline->>'value')::numeric,
  reading,(baseline->>'reading')::uuid,now(),auth.uid())
  on conflict(period_id,meter_id,segment_no) do update set source='actual',estimated_qty=null,basis=null,
  end_actual=excluded.end_actual,actual_at=excluded.actual_at,start_actual=excluded.start_actual,
@@ -204,12 +260,15 @@ begin
  p:=motel.lock_billing(pid,v);
  if p.scheduled_on>(now() at time zone 'Asia/Ho_Chi_Minh')::date then raise exception 'not_due'; end if;
  lines:=motel.charges(pid,p.draft_charges);
- if (select count(*) from jsonb_array_elements(lines) x
+ if (select count(distinct case when x->>'kind'='water_estimate' then 'water' else x->>'kind' end)
+  from jsonb_array_elements(lines) x
   where x->>'kind' in ('electricity','water','water_estimate'))<>2 then raise exception 'missing_readings'; end if;
  if exists(select from motel.readings r where r.period_id=pid and r.source='estimate'
   and r.basis->>'confirmed' is distinct from 'true') then raise exception 'estimate_confirmation_required'; end if;
- if exists(select from motel.readings r join motel.meters m on m.id=r.meter_id where r.period_id=pid
-  and (motel.reading_baseline(pid,m.kind)->>'reading')::uuid is distinct from r.previous_actual_reading_id)
+ if exists(select from motel.readings r join motel.readings anchor on anchor.id=r.previous_actual_reading_id
+  where r.period_id=pid and r.source in ('actual','estimate') and
+  (r.meter_id is distinct from anchor.meter_id or
+   r.start_actual is distinct from coalesce(anchor.end_actual,anchor.start_actual)))
  then raise exception 'reconcile_baseline'; end if;
  if exists(select from motel.readings r join motel.meters m on m.id=r.meter_id
   join motel.water_settlements settled on settled.anchor_reading_id=r.previous_actual_reading_id

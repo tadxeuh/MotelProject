@@ -17,7 +17,7 @@ before(async () => {
   const secret = await account(db, 'owner')
   const { error } = await owner.auth.signInWithPassword(secret)
   if (error) throw error
-  const room = (await call('get_room_overview', {})).find((r) => r.code === 'A5')
+  const room = (await call('get_room_overview', {})).find((r) => r.code === '5A')
   const opened = await command('open_lease', {
     p: {
       room: room.id, started: '2024-11-15T10:00:00+07:00',
@@ -82,4 +82,31 @@ test('zero-delta actual settlement has a durable unique outcome and blocks old e
     /settled_estimate_revision_review/,
   )
   assert.equal((await db.query('select count(*)::int n from motel.water_settlements where invoice_id=$1', [invoice])).rows[0].n, 1)
+})
+
+test('T33: replacement preserves two meter segments and zero new start', async () => {
+  const room = (await call('get_room_overview', {})).find((r) => r.code === '6A')
+  const { lease: replacementLease } = await command('open_lease', {
+    p: {
+      room: room.id, started: '2024-11-15T10:00:00+07:00', primary: 'Khách thử thay đồng hồ',
+      others: [], confirmed: true, deposit: 0, rent: 2000000,
+      electricity: 12350, water: 0, electricPrice: 4000, waterPrice: 15000,
+      internetPrice: 0, lines: 0, fixed: 0,
+    },
+  })
+  const [pid] = await command('ensure_period', {
+    lid: replacementLease, billing_month: '2024-12-01',
+  })
+  const result = await command('replace_meter', {
+    ...period(pid, 0), meter_kind: 'electricity', old_final: 12420,
+    new_initial: 0, replaced_at: '2025-01-01T10:00:00+07:00',
+  })
+  assert(result.meter)
+  await command('save_reading', { ...period(pid, 1), kind: 'electricity', reading: 50 })
+  await command('save_reading', { ...period(pid, 2), kind: 'water', reading: 0 })
+  const { invoice } = await command('issue_invoice', period(pid, 3))
+  const lines = (await call('get_invoice_detail', { iid: invoice })).snapshot.lines
+  const electricity = lines.filter((line) => line.kind === 'electricity')
+  assert.deepEqual(electricity.map((line) => line.quantity), [70, 50])
+  assert.equal(electricity.reduce((sum, line) => sum + line.quantity, 0), 120)
 })

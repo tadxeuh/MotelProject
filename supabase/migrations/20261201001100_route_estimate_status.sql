@@ -11,8 +11,9 @@ begin
    'lease',l.id,'month',work.month_start,'due',work.due,'period',p.id,
    'version',p.draft_version,'invoice',i.id,
    'electricity',case when electric.id is null then 'missing' else 'actual' end,
-   'water',case when water.id is null then 'missing' when water.source='estimate'
-     then 'estimate_draft' else 'actual' end,
+   'water',case when water.id is null then 'missing'
+     when water.source='estimate' and water.basis->>'confirmed'='true' then 'estimate_confirmed'
+     when water.source='estimate' then 'estimate_draft' else 'actual' end,
    'visit',case when electric.id is null and water.id is null then 'not_visited'
      when electric.id is null or water.id is null then 'in_progress' else 'visited' end,
    'readiness',case when electric.id is not null and water.source='estimate'

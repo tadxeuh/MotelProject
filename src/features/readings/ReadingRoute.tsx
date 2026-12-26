@@ -12,7 +12,7 @@ type Stop = {
   due: string
   period: string | null
   electricity: 'missing' | 'actual'
-  water: 'missing' | 'actual' | 'estimate_draft'
+  water: 'missing' | 'actual' | 'estimate_draft' | 'estimate_confirmed'
   visit: 'not_visited' | 'in_progress' | 'visited'
   readiness: 'not_ready' | 'ready_actual' | 'ready_with_estimate'
 }
@@ -68,6 +68,8 @@ export default function ReadingRoute({
             {stop.electricity === 'actual' ? 'đã ghi' : 'chưa ghi'} · Nước{' '}
             {stop.water === 'actual'
               ? 'đã ghi thực'
+              : stop.water === 'estimate_confirmed'
+                ? 'đã xác nhận tạm tính'
               : stop.water === 'estimate_draft'
                 ? 'tạm tính, chờ duyệt'
                 : 'chưa ghi'}

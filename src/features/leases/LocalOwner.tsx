@@ -1,6 +1,6 @@
 import BillingRoom, { type BillingCommand } from '../billing/BillingRoom'
 import RoomTile from '../../components/RoomTile'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, LogOut } from 'lucide-react'
 import { money, dateLabel } from '../../lib/format'
@@ -13,8 +13,45 @@ import './leases.css'
 export default function LocalOwner() {
   const [owner, setOwner] = useState('')
   const [message, setMessage] = useState('')
+  const [loading, setLoading] = useState(true)
   const client = useQueryClient()
-  if (!local) return <main>Thiếu cấu hình Supabase cục bộ.</main>
+  const activeUser = useRef('')
+  useEffect(() => {
+    if (!local) {
+      setLoading(false)
+      return
+    }
+    let mounted = true
+    const { data: { subscription } } = local.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' && activeUser.current &&
+        session?.user.id !== activeUser.current && mounted) {
+        activeUser.current = ''
+        setOwner('')
+        client.clear()
+      }
+      if (event === 'SIGNED_OUT' && mounted) {
+        activeUser.current = ''
+        setOwner('')
+        client.clear()
+      }
+    })
+    void local.auth.getUser().then(async ({ data, error }) => {
+      if (!mounted) return
+      if (!error && data.user) {
+        const access = await local!.rpc('get_room_overview')
+        if (mounted && !access.error) {
+          activeUser.current = data.user.id
+          setOwner(data.user.id)
+        }
+        else if (mounted) setMessage('Tài khoản không có quyền chủ trọ.')
+      }
+    }).catch(() => {
+      if (mounted) setMessage('Không kiểm tra được phiên. Kiểm tra kết nối rồi tải lại.')
+    }).finally(() => { if (mounted) setLoading(false) })
+    return () => { mounted = false; subscription.unsubscribe() }
+  }, [client])
+  if (!local) return <main>Thiếu cấu hình Supabase hợp lệ. Liên hệ người vận hành.</main>
+  if (loading) return <main role="status">Đang kiểm tra phiên chủ…</main>
   if (!owner)
     return (
       <main className="leases">
@@ -28,12 +65,18 @@ export default function LocalOwner() {
               password: String(values.get('password')),
             })
             if (result.error) return setMessage('Không thể đăng nhập.')
+            const access = await local!.rpc('get_room_overview')
+            if (access.error) {
+              await local!.auth.signOut({ scope: 'local' })
+              return setMessage('Tài khoản không có quyền chủ trọ.')
+            }
             setMessage('')
+            activeUser.current = result.data.user.id
             setOwner(result.data.user.id)
           }}
         >
           <h1>Đăng nhập chủ trọ</h1>
-          <p>Supabase cục bộ · Dữ liệu thử nghiệm</p>
+          <p>{import.meta.env.PROD ? 'Hệ thống quản lý nhà trọ' : 'Supabase cục bộ · Dữ liệu thử nghiệm'}</p>
           <label>
             Email
             <input type="email" name="email" required />
@@ -51,6 +94,7 @@ export default function LocalOwner() {
     <Rooms
       owner={owner}
       logout={() => {
+        activeUser.current = ''
         setOwner('')
         client.clear()
         void local!.auth.signOut({ scope: 'local' })
@@ -273,7 +317,7 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
       <header>
         <div>
           <Building2 />
-          SheetProjMotel<span>Thử nghiệm cục bộ</span>
+          SheetProjMotel<span>{import.meta.env.PROD ? 'Quản lý' : 'Thử nghiệm cục bộ'}</span>
         </div>
       </header>
       <main className="leases">

@@ -38,7 +38,7 @@ test('T11/T31: owner settles actual refund and completes early checkout', async 
   await page.getByLabel(/Điện cuối/).fill('100')
   await page.getByLabel(/Nước cuối/).fill('10')
   await page.getByLabel('Phí vệ sinh (mặc định 0)').fill('150000')
-  await page.getByLabel('Lý do nếu có phí vệ sinh').fill('Vệ sinh theo bàn giao')
+  await page.getByLabel('Nguyên nhân phí vệ sinh').fill('Vệ sinh theo bàn giao')
   await page.getByRole('button', { name: 'Chốt số cuối và phát hành phiếu' }).click()
   await expect(page.getByText('Phiếu kỳ cuối đã phát hành', { exact: false })).toBeVisible()
   const invoice = (await rpc('get_checkout_context', { lid: lease.lease })).invoice as string

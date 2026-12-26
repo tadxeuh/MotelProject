@@ -27,7 +27,7 @@ export default function Checkout({ room, owner, submit, locked }: {
     }, retry: false,
   })
   const c = context.data
-  return <details className="mt-4">
+  return <details className="checkout mt-4">
     <summary>Trả phòng và quyết toán cọc</summary>
     {context.isError && <p role="alert">Không tải được quyết toán. <button className="link" onClick={() => void context.refetch()}>Thử lại</button></p>}
     {!c && !context.isError && <p role="status">Đang tải quyết toán…</p>}
@@ -49,7 +49,7 @@ export default function Checkout({ room, owner, submit, locked }: {
             <input name="water" type="number" min={c.meters.water?.value ?? 0} step="1" inputMode="numeric" required /></label>
           <label>Phí vệ sinh (mặc định 0)
             <input name="cleaning" type="number" min="0" step="1" inputMode="numeric" defaultValue="0" required /></label>
-          <label>Lý do nếu có phí vệ sinh<input name="reason" maxLength={300} /></label>
+          <label>Nguyên nhân phí vệ sinh<input name="reason" maxLength={300} /></label>
           <button className="cta" disabled={locked || !c.meters.electricity || !c.meters.water}>Chốt số cuối và phát hành phiếu</button>
         </form>
       </>}
@@ -121,7 +121,7 @@ export default function Checkout({ room, owner, submit, locked }: {
             <option value="collect_full">Thu đủ trước khi đóng</option>
             <option value="allow_debt">Cho đóng còn nợ · chủ xác nhận và ghi lý do</option>
           </select></label>
-          <label>Lý do nếu cho nợ<input name="reason" maxLength={300} /></label>
+          <label>Giải trình khi cho nợ<input name="reason" maxLength={300} /></label>
           <label>Trạng thái sau bàn giao<select name="condition"><option value="maintenance">Bảo trì</option><option value="ready">Sẵn sàng</option></select></label>
           <label><input name="early_approved" type="checkbox" /> Chủ duyệt xử lý cọc khi trả trước sáu tháng</label>
           <button className="cta" disabled={locked || c.deposit!==0 || c.balance<0}>Hoàn tất bàn giao</button>

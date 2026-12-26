@@ -51,3 +51,6 @@
     grid-template-columns: repeat(4, 1fr);
   }
 }
+.checkout { min-width: 0; max-width: 100%; }
+.checkout select { display: block; width: 100%; min-width: 0; max-width: 100%; }
+.checkout .billing-sheet { max-width: 100%; overflow-x: auto; }

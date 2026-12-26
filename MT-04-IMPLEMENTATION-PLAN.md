@@ -1,6 +1,6 @@
 # MT-04 · Repository Discovery & Implementation Plan
 
-**Status:** AI Engineer discovery draft; PM review required; Product Owner approval required before build  
+**Status:** Product Owner approved financial policies on 26/12/2026; technical proof and PM prompt gate pending  
 **Baseline:** `main` at `3a7c8cc9ad70e933fb61042ac2deae6c922ff09b`  
 **Scope:** Planning only. No application, migration, database or production changes are authorized by this document.
 
@@ -792,6 +792,8 @@ Sections 12–16 supersede earlier open-ended design alternatives and the prelim
 - Session-only form retention; no persistent offline sync.
 
 The remaining blockers are Product Owner approvals PO-MT04-01 through PO-MT04-06, not an invitation for the implementation agent to choose business policy. Once approved, the engineer may freeze this plan and generate the build prompt without reopening settled design choices.
+
+**Decision update (26/12/2026):** Product Owner confirmed PO-MT04-01 through PO-MT04-06 and the three tests in Section 18 in this session. The earlier pending-approval wording above is historical. Technical SQL proof, prompt review and acceptance tests remain required gates.
 
 
 ## 18. PM acceptance addendum · 26/12/2026

@@ -1,6 +1,6 @@
 # MT-04 · Repository Discovery & Implementation Plan
 
-**Status:** Product Owner approved financial policies on 26/12/2026; technical proof and PM prompt gate pending  
+**Status:** Product Owner approved MT-04 policies on 26/12/2026; PM-reviewed build prompt applied in PR #7. Build underway; code acceptance pending CI and review  
 **Baseline:** `main` at `3a7c8cc9ad70e933fb61042ac2deae6c922ff09b`  
 **Scope:** Planning only. No application, migration, database or production changes are authorized by this document.
 

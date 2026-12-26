@@ -792,3 +792,16 @@ Sections 12–16 supersede earlier open-ended design alternatives and the prelim
 - Session-only form retention; no persistent offline sync.
 
 The remaining blockers are Product Owner approvals PO-MT04-01 through PO-MT04-06, not an invitation for the implementation agent to choose business policy. Once approved, the engineer may freeze this plan and generate the build prompt without reopening settled design choices.
+
+
+## 18. PM acceptance addendum · 26/12/2026
+
+The three cases below are mandatory before Ready for Build and supplement Section 15.11. They are specification gaps, not observed application defects.
+
+| Case | Required behavior | Evidence |
+|---|---|---|
+| First provisional invoice | Owner confirms the water estimate explicitly; the invoice is issued exactly once, and a retry with the same request key/payload returns the same issued result. A changed payload on that key conflicts. Draft and issue states remain distinct. | SQL transaction/idempotency test and E2E from estimate entry through issue, including an ambiguous response retry. |
+| Zero-delta settlement | An issued estimate of 9 m³ followed by actual consumption of 9 m³ adds zero net water charge; it records the actual anchor and a single durable settlement outcome. A new request key cannot settle the same anchor again. | SQL assertions for quantity, invoice/balance, audit and one-settlement invariant. |
+| Estimate invoice revision after settlement | A previously settled chain must not silently recalculate from the revised estimate. The automated revision is blocked for owner review unless an approved linked adjustment preserves the original and new effective invoice snapshots, revised offset, balances and audit trail. | SQL tests for blocked automatic revision and any approved adjustment path; verify no duplicate billing or changed payment allocation. |
+
+PM gate: the engineer must specify the exact server-side state transitions and persistence/uniqueness mechanism for these cases, update the acceptance matrix, and secure the financial decisions in Section 16 before implementation. No inference of Product Owner approval from this addendum.

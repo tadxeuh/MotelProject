@@ -6,6 +6,7 @@ import { Building2, LogOut } from 'lucide-react'
 import { money, dateLabel } from '../../lib/format'
 import { local, overview, type Receipt, type Room, type Input } from './api'
 import MoveIn from './MoveIn'
+import ReadingRoute from '../readings/ReadingRoute'
 import './leases.css'
 
 export default function LocalOwner() {
@@ -284,6 +285,10 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
           <p>Đang tải phòng…</p>
         ) : !room && !receipt ? (
           <>
+            <ReadingRoute
+              owner={owner}
+              onRoom={(id) => select(rooms.data.find((r) => r.id === id))}
+            />
             <p>
               {rooms.data.length} vị trí · {routed.length} phòng trong tuyến ·{' '}
               {routed.filter((r) => r.lease).length} đang thuê ·{' '}

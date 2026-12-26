@@ -13,6 +13,7 @@ const rpcNames = [
   'save_water_estimate',
   'confirm_water_estimate',
   'replace_meter',
+  'revise_water_estimate',
   'save_draft_charges',
   'issue_invoice',
   'mark_received',
@@ -434,6 +435,26 @@ function Invoice({
       <div ref={node}>
         <BillingSheet sheet={detail.snapshot} due={detail.due} />
       </div>
+      {detail.state === 'issued' && detail.snapshot.lines.some((line) => line.kind === 'water_estimate') && (
+        <details>
+          <summary>Sửa lượng nước tạm trên phiên bản phiếu mới</summary>
+          <form onSubmit={(event) => {
+            const form = fields(event)
+            void submit({ name: 'revise_water_estimate', args: {
+              iid, quantity: Number(form.get('quantity')), reason: String(form.get('reason')),
+            } })
+          }}>
+            <label>Lượng nước tạm (m³)
+              <input name="quantity" type="number" min="0" step="1" required
+                defaultValue={detail.snapshot.lines.find((line) => line.kind === 'water_estimate')?.quantity} />
+            </label>
+            <label>Lý do sửa
+              <input name="reason" maxLength={300} required />
+            </label>
+            <button className="link" disabled={locked}>Tạo phiên bản phiếu mới</button>
+          </form>
+        </details>
+      )}
       <div className="flex gap-4">
         <button className="link" onClick={() => download('png')}>
           Tải PNG

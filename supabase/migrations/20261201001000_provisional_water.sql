@@ -57,7 +57,7 @@ declare actor uuid:=motel.require_owner(); saved jsonb;
 begin
  if op is null or op not in ('open_lease','members','ensure','reading','draft_charges','issue',
   'received','receipt','credit','refund','reverse','revise','water_estimate',
-  'confirm_water_estimate','replace_meter') then raise exception 'invalid_command'; end if;
+  'confirm_water_estimate','replace_meter','revise_water_estimate') then raise exception 'invalid_command'; end if;
  insert into motel.command_keys(actor_id,action,request_key,payload_fingerprint)
  values(actor,op,k,''::bytea) on conflict do nothing;
  perform motel.require_owner();
@@ -342,3 +342,49 @@ begin
  where actor_id=auth.uid() and action='revise' and request_key=k;
  return jsonb_build_object('invoice',i);
 end $$;
+
+create function public.revise_water_estimate(k uuid,iid uuid,quantity numeric,reason text)
+ returns jsonb language plpgsql security definer set search_path='' as $$
+declare prior jsonb:=motel.claim('revise_water_estimate',k,jsonb_build_array(iid,quantity,reason));
+ old motel.invoices; p motel.periods; base jsonb; lines jsonb; item jsonb;
+ old_line motel.invoice_lines; i uuid; water_rate bigint;
+begin
+ if prior is not null then return prior; end if;
+ perform motel.recent_owner();
+ if quantity is null or quantity<0 or quantity<>trunc(quantity) or quantity>99999999999
+ or nullif(trim(reason),'') is null or length(reason)>300 then raise exception 'invalid_estimate_revision'; end if;
+ p:=motel.lock_billing((select period_id from motel.invoices where id=iid));
+ select * into strict old from motel.invoices where id=iid and state='issued' for update;
+ select * into old_line from motel.invoice_lines
+ where invoice_id=iid and kind='water_estimate' for update;
+ if old_line.invoice_id is null then raise exception 'estimate_required'; end if;
+ if exists(select from motel.water_settlements s
+  where s.anchor_reading_id=(old_line.basis_snapshot->>'anchor_reading_id')::uuid
+   and s.meter_id=(old_line.basis_snapshot->>'meter_id')::uuid)
+ then raise exception 'settled_estimate_revision_review'; end if;
+ water_rate:=old_line.unit_price;
+ select jsonb_agg(case when x->>'kind'='water_estimate' then
+   jsonb_set(jsonb_set(x,'{quantity}',to_jsonb(quantity)),
+    '{amount}',to_jsonb(round(quantity*water_rate)::bigint))
+   else x end order by ordinality) into base
+ from jsonb_array_elements(old.billing_snapshot->'base_lines') with ordinality t(x,ordinality);
+ if base is null then raise exception 'invalid_estimate_revision'; end if;
+ lines:=motel.adjust_charges(base,old.billing_snapshot->'overrides'||jsonb_build_object('reason',reason),
+  p.rent_from is null);
+ update motel.readings set estimated_qty=quantity,
+  basis=basis||jsonb_build_object('revision_reason',reason,'revised_at',now(),
+   'revised_by',auth.uid()) where id=old_line.reading_id and source='estimate';
+ if not found then raise exception 'estimate_required'; end if;
+ update motel.invoices set state='superseded' where id=iid;
+ i:=motel.freeze_invoice(p.id,lines,old.billing_snapshot->'overrides'||jsonb_build_object('reason',reason),old,true);
+ update motel.invoices set billing_snapshot=jsonb_set(billing_snapshot,'{base_lines}',base)
+ where id=i;
+ if motel.available_credit(p.lease_id)<0 then raise exception 'credit_unavailable'; end if;
+ perform motel.finish('revise_water_estimate',k,'invoice',i,jsonb_build_object('invoice',i));
+ update motel.audit_events set reason=$4 where actor_id=auth.uid()
+  and action='revise_water_estimate' and request_key=k;
+ return jsonb_build_object('invoice',i);
+end $$;
+revoke all on function public.revise_water_estimate(uuid,uuid,numeric,text)
+ from public,anon,authenticated;
+grant execute on function public.revise_water_estimate(uuid,uuid,numeric,text) to authenticated;

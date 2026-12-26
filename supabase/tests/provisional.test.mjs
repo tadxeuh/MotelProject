@@ -146,7 +146,11 @@ test('T19: two effective issued estimates are subtracted once, independent of pa
 
 test('T08 negative: six actual after nine estimated reduces water by three', async () => {
   const [first, second] = await scenario('2.4A', 328, 1)
-  await provisional(first, 9, 10)
+  const { invoice: estimateInvoice } = await provisional(first, 9, 10)
+  const { rows: [leaseRow] } = await db.query('select lease_id from motel.periods where id=$1', [first])
+  await command('record_payment', { lid: leaseRow.lease_id, p: {
+    amount: 50000, method: 'cash', allocations: [{ id: first, invoice: estimateInvoice, amount: 50000 }],
+  } })
   await command('save_reading', { ...period(second, 0), kind: 'water', reading: 334 })
   await command('save_reading', { ...period(second, 1), kind: 'electricity', reading: 20 })
   const { invoice } = await command('issue_invoice', period(second, 2))
@@ -156,6 +160,23 @@ test('T08 negative: six actual after nine estimated reduces water by three', asy
   assert.equal(gross.quantity - offset.quantity, -3)
   assert.equal(gross.amount + offset.amount, -45000)
   assert(detail.snapshot.total >= 0)
+  assert.equal((await db.query('select sum(amount)::bigint n from motel.allocations where period_id=$1', [first])).rows[0].n, '50000')
+})
+
+test('revised provisional invoice contributes only its effective quantity', async () => {
+  const [first, second] = await scenario('1.1A', 328, 1)
+  const { invoice: original } = await provisional(first, 9, 10)
+  const { invoice: revised } = await command('revise_water_estimate', {
+    iid: original, quantity: 7, reason: 'Đọc lại mức tạm',
+  })
+  assert.equal((await call('get_invoice_detail', { iid: original })).state, 'superseded')
+  assert.equal((await call('get_invoice_detail', { iid: revised })).snapshot.lines
+    .find((line) => line.kind === 'water_estimate').quantity, 7)
+  await command('save_reading', { ...period(second, 0), kind: 'water', reading: 345 })
+  await command('save_reading', { ...period(second, 1), kind: 'electricity', reading: 20 })
+  const { invoice } = await command('issue_invoice', period(second, 2))
+  const lines = (await call('get_invoice_detail', { iid: invoice })).snapshot.lines
+  assert.equal(lines.find((line) => line.kind === 'water_estimate_offset').quantity, 7)
 })
 
 test('T28: three full actual months 8/9/9 produce rounded provisional 9', async () => {

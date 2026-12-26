@@ -186,6 +186,8 @@ begin
   offset_total:=offset_total+amount;
  end loop;
  if offset_total+refund>available or offset_total+refund=0 then raise exception 'deposit_unavailable'; end if;
+ if refund>0 and motel.lease_balance(lid)>offset_total
+ then raise exception 'refund_with_debt_review'; end if;
  if refund>0 then
   if p->'refund_confirmed' is distinct from 'true'::jsonb then raise exception 'refund_not_confirmed'; end if;
   method:=p->>'method';

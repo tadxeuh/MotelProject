@@ -227,6 +227,7 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                   refund_not_confirmed: 'Chỉ ghi hoàn sau khi đã thực sự giao/chuyển tiền.',
                   invalid_refund_method: 'Chọn cách hoàn; chuyển khoản cần mã giao dịch.',
                   deposit_unavailable: 'Số cọc còn lại không đủ hoặc đã được xử lý.',
+                  refund_with_debt_review: 'Cần bù khoản nợ đang có trước khi hoàn cọc còn lại.',
                   deposit_unsettled: 'Cần bù hoặc hoàn hết cọc trước khi bàn giao.',
                   debt_unresolved: 'Cần thu đủ, hoặc chọn cho nợ và ghi lý do.',
                   credit_unresolved: 'Còn tiền dư chưa xử lý trước khi bàn giao.',

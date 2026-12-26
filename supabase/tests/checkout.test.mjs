@@ -75,6 +75,9 @@ test('T31/T35: owner can explicitly close with debt and reason, no duplicate off
   const lid = await lease(rooms[1], 100000)
   const opened = await command('open_checkout', { lid, p: draft })
   const first = (await call('get_checkout_context', { lid })).targets.find((t) => t.invoice === opened.invoice)
+  await assert.rejects(command('settle_deposit', { lid, p: {
+    allocations: [], refund: 100000, method: 'cash', refund_confirmed: true,
+  } }), /refund_with_debt_review/)
   const settlement = { lid, p: {
     allocations: [{ id: first.id, invoice: opened.invoice, amount: 100000 }], refund: 0,
   } }

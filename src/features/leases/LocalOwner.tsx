@@ -122,6 +122,8 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
       await client.invalidateQueries({ queryKey: ['integration', owner] })
       localStorage.removeItem(pendingStorage)
       setRecovery(null)
+      intent.current = null
+      setUnknown(false)
       if (op === 'open_lease' && data.committed) setReceipt(data.result)
       notify(
         data.committed
@@ -237,6 +239,7 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
       await client.invalidateQueries({ queryKey: ['integration', owner] })
     } catch {
       setUnknown(true)
+      setRecovery(localStorage.getItem(pendingStorage))
     } finally {
       busy.current = false
       setPending(false)

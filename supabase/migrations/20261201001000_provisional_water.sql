@@ -50,6 +50,22 @@ begin
  'value',case when anchor.source='handover' then anchor.start_actual else anchor.end_actual end);
 end $$;
 
+-- Extend the existing ambiguous-outcome reconciliation to the new commands.
+create or replace function public.reconcile_mt02_command(op text,k uuid) returns jsonb
+ language plpgsql security definer set search_path='' as $$
+declare actor uuid:=motel.require_owner(); saved jsonb;
+begin
+ if op is null or op not in ('open_lease','members','ensure','reading','draft_charges','issue',
+  'received','receipt','credit','refund','reverse','revise','water_estimate',
+  'confirm_water_estimate','replace_meter') then raise exception 'invalid_command'; end if;
+ insert into motel.command_keys(actor_id,action,request_key,payload_fingerprint)
+ values(actor,op,k,''::bytea) on conflict do nothing;
+ perform motel.require_owner();
+ select result_ref into saved from motel.command_keys
+ where actor_id=actor and action=op and request_key=k;
+ return jsonb_build_object('committed',saved is not null,'result',saved);
+end $$;
+
 -- One replacement per kind and period in the basic T33 workflow.
 create function public.replace_meter(k uuid,pid uuid,v int,meter_kind text,
  old_final numeric,new_initial numeric,replaced_at timestamptz)
@@ -115,7 +131,7 @@ begin
   join motel.readings previous on previous.id=r.previous_actual_reading_id
   join motel.periods previous_period on previous_period.id=previous.period_id
   where pr.lease_id=p.lease_id and pr.kind='regular' and pr.state='issued'
-   and pr.billing_month<p.billing_month and pr.rent_from is not null
+   and pr.billing_month<p.billing_month
    and r.meter_id=(baseline->>'meter')::uuid and r.source='actual'
    and previous_period.billing_month=(pr.billing_month-interval '1 month')::date
   order by pr.billing_month desc limit 3

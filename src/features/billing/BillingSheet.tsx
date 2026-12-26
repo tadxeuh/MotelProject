@@ -119,8 +119,8 @@ export default function BillingSheet({
           </tr>
         </thead>
         <tbody>
-          {sheet.lines.map((line) => (
-            <tr key={line.kind}>
+          {sheet.lines.map((line, index) => (
+            <tr key={`${index}:${line.kind}`}>
               <th scope="row">
                 {line.label}
                 {lineNotes(line).map((note) => (

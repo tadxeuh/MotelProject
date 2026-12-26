@@ -13,11 +13,31 @@ async function call(name, args) {
 }
 const command = (name, args, k = uuid()) => call(name, { k, ...args })
 const period = (pid, v) => ({ pid, v })
+async function scenario(code, water, numberOfMonths) {
+  const room = (await call('get_room_overview', {})).find((r) => r.code === code)
+  const { lease: lid } = await command('open_lease', {
+    p: {
+      room: room.id, started: '2024-11-15T10:00:00+07:00', primary: 'Khách thử ' + code,
+      others: [], confirmed: true, deposit: 0, rent: 2000000,
+      electricity: 0, water, electricPrice: 4000, waterPrice: 15000,
+      internetPrice: 0, lines: 0, fixed: 0,
+    },
+  })
+  return command('ensure_period', {
+    lid, billing_month: `2025-0${numberOfMonths + 1}-01`,
+  })
+}
+async function provisional(pid, qty, electric) {
+  await command('save_water_estimate', { ...period(pid, 0), requested: qty, reason: 'Không đọc được đồng hồ' })
+  await command('save_reading', { ...period(pid, 1), kind: 'electricity', reading: electric })
+  await command('confirm_water_estimate', period(pid, 2))
+  return command('issue_invoice', period(pid, 3))
+}
 before(async () => {
   const secret = await account(db, 'owner')
   const { error } = await owner.auth.signInWithPassword(secret)
   if (error) throw error
-  const room = (await call('get_room_overview', {})).find((r) => r.code === '5A')
+  const room = (await call('get_room_overview', {})).find((r) => r.code === '2.1A')
   const opened = await command('open_lease', {
     p: {
       room: room.id, started: '2024-11-15T10:00:00+07:00',
@@ -85,7 +105,7 @@ test('zero-delta actual settlement has a durable unique outcome and blocks old e
 })
 
 test('T33: replacement preserves two meter segments and zero new start', async () => {
-  const room = (await call('get_room_overview', {})).find((r) => r.code === '6A')
+  const room = (await call('get_room_overview', {})).find((r) => r.code === '2.2A')
   const { lease: replacementLease } = await command('open_lease', {
     p: {
       room: room.id, started: '2024-11-15T10:00:00+07:00', primary: 'Khách thử thay đồng hồ',
@@ -109,4 +129,49 @@ test('T33: replacement preserves two meter segments and zero new start', async (
   const electricity = lines.filter((line) => line.kind === 'electricity')
   assert.deepEqual(electricity.map((line) => line.quantity), [70, 50])
   assert.equal(electricity.reduce((sum, line) => sum + line.quantity, 0), 120)
+})
+
+test('T19: two effective issued estimates are subtracted once, independent of payment', async () => {
+  const [first, second, third] = await scenario('2.3A', 328, 2)
+  await provisional(first, 9, 10)
+  await provisional(second, 7, 20)
+  await command('save_reading', { ...period(third, 0), kind: 'water', reading: 349 })
+  await command('save_reading', { ...period(third, 1), kind: 'electricity', reading: 30 })
+  const { invoice } = await command('issue_invoice', period(third, 2))
+  const lines = (await call('get_invoice_detail', { iid: invoice })).snapshot.lines
+  assert.equal(lines.find((line) => line.kind === 'water').quantity, 21)
+  assert.equal(lines.find((line) => line.kind === 'water_estimate_offset').quantity, 16)
+  assert.equal(lines.find((line) => line.kind === 'water_estimate_offset').amount, -240000)
+})
+
+test('T08 negative: six actual after nine estimated reduces water by three', async () => {
+  const [first, second] = await scenario('2.4A', 328, 1)
+  await provisional(first, 9, 10)
+  await command('save_reading', { ...period(second, 0), kind: 'water', reading: 334 })
+  await command('save_reading', { ...period(second, 1), kind: 'electricity', reading: 20 })
+  const { invoice } = await command('issue_invoice', period(second, 2))
+  const detail = await call('get_invoice_detail', { iid: invoice })
+  const gross = detail.snapshot.lines.find((line) => line.kind === 'water')
+  const offset = detail.snapshot.lines.find((line) => line.kind === 'water_estimate_offset')
+  assert.equal(gross.quantity - offset.quantity, -3)
+  assert.equal(gross.amount + offset.amount, -45000)
+  assert(detail.snapshot.total >= 0)
+})
+
+test('T28: three full actual months 8/9/9 produce rounded provisional 9', async () => {
+  const [first, second, third, fourth] = await scenario('2.5A', 0, 3)
+  for (const [pid, reading] of [[first, 8], [second, 17], [third, 26]]) {
+    await command('save_reading', { ...period(pid, 0), kind: 'water', reading })
+    await command('save_reading', { ...period(pid, 1), kind: 'electricity', reading: 0 })
+    await command('issue_invoice', period(pid, 2))
+  }
+  const estimate = await command('save_water_estimate', {
+    ...period(fourth, 0), requested: null, reason: null,
+  })
+  assert.equal(estimate.quantity, 9)
+  const basis = (await db.query(
+    "select basis from motel.readings where period_id=$1 and source='estimate'", [fourth],
+  )).rows[0].basis
+  assert.equal(basis.history.length, 3)
+  assert.deepEqual(basis.history.map((entry) => Number(entry.quantity)), [8, 9, 9])
 })

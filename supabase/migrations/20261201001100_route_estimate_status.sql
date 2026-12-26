@@ -45,3 +45,17 @@ begin
 end $$;
 revoke all on function public.get_reading_route() from public,anon,authenticated;
 grant execute on function public.get_reading_route() to authenticated;
+
+-- Align the existing room overview with confirmed provisional readiness.
+create or replace function motel.room_billing_work(lid uuid, today date)
+ returns table(due date, ready boolean) language sql stable set search_path='' as $$
+ select s.due,
+  exists(select from motel.readings rd join motel.meters m on m.id=rd.meter_id
+   where rd.period_id=p.id and m.kind='electricity' and rd.source='actual')
+  and exists(select from motel.readings rd join motel.meters m on m.id=rd.meter_id
+   where rd.period_id=p.id and m.kind='water' and
+    (rd.source='actual' or (rd.source='estimate' and rd.basis->>'confirmed'='true')))
+ from motel.schedule(lid,today) s left join motel.periods p
+  on p.lease_id=lid and p.billing_month=s.month_start and p.kind='regular'
+ where p.state is distinct from 'issued'
+$$;

@@ -10,6 +10,10 @@ import { dateLabel, money, day, timeZone } from '../../lib/format'
 
 const rpcNames = [
   'save_reading',
+  'save_water_estimate',
+  'confirm_water_estimate',
+  'replace_meter',
+  'revise_water_estimate',
   'save_draft_charges',
   'issue_invoice',
   'mark_received',
@@ -224,9 +228,10 @@ const targetName = (target: Target) =>
   target.opening ? 'Mở sổ' : 'Kỳ ' + dateLabel(target.month!)
 
 function Draft({ p, room, submit, locked }: Common & { p: Period }) {
-  const missing =
-    p.lines.filter((l) => l.kind === 'electricity' || l.kind === 'water')
-      .length !== 2
+  const estimate = p.lines.find((l) => l.kind === 'water_estimate')
+  const review = p.lines.find((l) => l.kind === 'water_review')
+  const missing = !p.lines.some((l) => l.kind === 'electricity') ||
+    !p.lines.some((l) => l.kind === 'water' || l.kind === 'water_estimate')
   return (
     <>
       <p>Ngày hẹn {dateLabel(p.scheduled)}</p>
@@ -273,6 +278,53 @@ function Draft({ p, room, submit, locked }: Common & { p: Period }) {
           </form>
         )
       })}
+      <details>
+        <summary>Không đọc được đồng hồ nước · ghi nước tạm</summary>
+        <p>Hệ thống dùng tối đa ba kỳ thực đủ tháng. Nếu chưa có lịch sử, nhập lượng tạm và lý do.</p>
+        <form onSubmit={(event) => {
+          const form = fields(event)
+          const raw = String(form.get('quantity') ?? '')
+          void submit({ name: 'save_water_estimate', args: {
+            pid: p.id, v: p.version, requested: raw === '' ? null : Number(raw),
+            reason: String(form.get('reason') ?? ''),
+          } })
+        }}>
+          <label>Lượng nước tạm (m³; để trống nếu dùng trung bình)
+            <input name="quantity" type="number" min="0" step="1" inputMode="numeric" defaultValue={estimate?.quantity} />
+          </label>
+          <label>Lý do khi nhập tay
+            <input name="reason" maxLength={300} />
+          </label>
+          <button className="link" disabled={locked || p.water === null}>Lưu nước tạm</button>
+        </form>
+        {estimate && (
+          <button className="link" disabled={locked || estimate.basis?.confirmed === true}
+            onClick={() => void submit({ name: 'confirm_water_estimate', args: { pid: p.id, v: p.version } })}>
+            {estimate.basis?.confirmed ? 'Đã xác nhận nước tạm' : `Xác nhận ${estimate.quantity} m³ tạm tính`}
+          </button>
+        )}
+      </details>
+      <details>
+        <summary>Thay đồng hồ</summary>
+        <p>Ghi số cuối trên đồng hồ cũ và số đầu trên đồng hồ mới. Số 0 hợp lệ.</p>
+        <form onSubmit={(event) => {
+          const form = fields(event)
+          void submit({ name: 'replace_meter', args: {
+            pid: p.id, v: p.version, meter_kind: String(form.get('kind')),
+            old_final: Number(form.get('old_final')),
+            new_initial: Number(form.get('new_initial')),
+            replaced_at: String(form.get('replaced_at')) + ':00+07:00',
+          } })
+        }}>
+          <label>Loại đồng hồ
+            <select name="kind"><option value="electricity">Điện</option><option value="water">Nước</option></select>
+          </label>
+          <label>Số cuối đồng hồ cũ<input name="old_final" type="number" min="0" step="1" required /></label>
+          <label>Số đầu đồng hồ mới<input name="new_initial" type="number" min="0" step="1" required /></label>
+          <label>Thời điểm thay<input name="replaced_at" type="datetime-local" required /></label>
+          <button className="link" disabled={locked}>Lưu thay đồng hồ</button>
+        </form>
+      </details>
       <BillingSheet
         sheet={{ ...p.projection, room: room.code, month: p.month }}
       />
@@ -307,9 +359,10 @@ function Draft({ p, room, submit, locked }: Common & { p: Period }) {
         </form>
       </details>
       {missing && <p>Cần đủ số điện và nước trước khi phát hành.</p>}
+      {review && <p role="alert">{review.label}. Xem lượng thực và lượng đã tạm; chủ cần duyệt điều chỉnh riêng.</p>}
       <button
         className="cta"
-        disabled={locked || missing}
+        disabled={locked || missing || !!review || (!!estimate && !estimate.basis?.confirmed)}
         onClick={() =>
           submit({ name: 'issue_invoice', args: { pid: p.id, v: p.version } })
         }
@@ -382,6 +435,26 @@ function Invoice({
       <div ref={node}>
         <BillingSheet sheet={detail.snapshot} due={detail.due} />
       </div>
+      {detail.state === 'issued' && detail.snapshot.lines.some((line) => line.kind === 'water_estimate') && (
+        <details>
+          <summary>Sửa lượng nước tạm trên phiên bản phiếu mới</summary>
+          <form onSubmit={(event) => {
+            const form = fields(event)
+            void submit({ name: 'revise_water_estimate', args: {
+              iid, quantity: Number(form.get('quantity')), reason: String(form.get('reason')),
+            } })
+          }}>
+            <label>Lượng nước tạm (m³)
+              <input name="quantity" type="number" min="0" step="1" required
+                defaultValue={detail.snapshot.lines.find((line) => line.kind === 'water_estimate')?.quantity} />
+            </label>
+            <label>Lý do sửa
+              <input name="reason" maxLength={300} required />
+            </label>
+            <button className="link" disabled={locked}>Tạo phiên bản phiếu mới</button>
+          </form>
+        </details>
+      )}
       <div className="flex gap-4">
         <button className="link" onClick={() => download('png')}>
           Tải PNG

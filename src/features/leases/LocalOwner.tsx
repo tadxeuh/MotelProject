@@ -6,6 +6,7 @@ import { Building2, LogOut } from 'lucide-react'
 import { money, dateLabel } from '../../lib/format'
 import { local, overview, type Receipt, type Room, type Input } from './api'
 import MoveIn from './MoveIn'
+import ReadingRoute from '../readings/ReadingRoute'
 import './leases.css'
 
 export default function LocalOwner() {
@@ -68,6 +69,10 @@ const actions = {
   update_lease_members: 'members',
   ensure_period: 'ensure',
   save_reading: 'reading',
+  save_water_estimate: 'water_estimate',
+  confirm_water_estimate: 'confirm_water_estimate',
+  replace_meter: 'replace_meter',
+  revise_water_estimate: 'revise_water_estimate',
   save_draft_charges: 'draft_charges',
   issue_invoice: 'issue',
   mark_received: 'received',
@@ -118,6 +123,8 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
       await client.invalidateQueries({ queryKey: ['integration', owner] })
       localStorage.removeItem(pendingStorage)
       setRecovery(null)
+      intent.current = null
+      setUnknown(false)
       if (op === 'open_lease' && data.committed) setReceipt(data.result)
       notify(
         data.committed
@@ -189,6 +196,15 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                   invalid_override:
                     'Số điều chỉnh không hợp lệ. Kiểm tra các dòng phí và giảm trừ.',
                   missing_readings: 'Cần đủ số điện và nước.',
+                  estimate_mismatch: 'Lượng nước tạm khác trung bình lịch sử.',
+                  estimate_reason_required: 'Cần nhập lượng tạm và lý do khi không có lịch sử.',
+                  estimate_confirmation_required: 'Chủ cần xác nhận nước tạm trước khi phát hành.',
+                  replacement_review: 'Cần rà lại số và lịch sử trước khi thay đồng hồ.',
+                  reconciliation_rate_review: 'Đơn giá nước thay đổi. Chủ cần duyệt đối soát.',
+                  historical_downstream_review: 'Kỳ sau đã phát hành. Chủ cần duyệt số ghi muộn.',
+                  settled_estimate_revision_review: 'Phiếu tạm đã đối soát. Cần điều chỉnh có kiểm toán.',
+                  anchor_already_settled: 'Mốc nước này đã được đối soát.',
+                  invalid_estimate_revision: 'Lượng nước tạm hoặc lý do sửa không hợp lệ.',
                   duplicate_rent_warning:
                     'Đối chiếu tiền tháng đầu để tránh thu trùng.',
                   stale_invoice:
@@ -284,6 +300,10 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
           <p>Đang tải phòng…</p>
         ) : !room && !receipt ? (
           <>
+            <ReadingRoute
+              owner={owner}
+              onRoom={(id) => select(rooms.data.find((r) => r.id === id))}
+            />
             <p>
               {rooms.data.length} vị trí · {routed.length} phòng trong tuyến ·{' '}
               {routed.filter((r) => r.lease).length} đang thuê ·{' '}

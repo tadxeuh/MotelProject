@@ -12,6 +12,7 @@ export type Line = {
   end: number | null
   reason?: string
   source?: string
+  basis?: { confirmed?: boolean; method?: string; reason?: string }
 }
 
 export type Projection = {
@@ -64,7 +65,7 @@ export function lineNotes(line: Line) {
     line.start !== null && line.end !== null
       ? `${quantity(line.start)} đến ${quantity(line.end)} · ${quantity(line.quantity)} × ${money(line.unit_price)}`
       : null,
-    line.source === 'estimate' ? 'Chỉ số ước tính' : null,
+    line.source === 'estimate' ? 'Nước tạm tính · chưa phải chỉ số thực' : null,
     line.reason ? 'Lý do: ' + line.reason : null,
   ].filter((note): note is string => note !== null)
 }
@@ -118,8 +119,8 @@ export default function BillingSheet({
           </tr>
         </thead>
         <tbody>
-          {sheet.lines.map((line) => (
-            <tr key={line.kind}>
+          {sheet.lines.map((line, index) => (
+            <tr key={`${index}:${line.kind}`}>
               <th scope="row">
                 {line.label}
                 {lineNotes(line).map((note) => (

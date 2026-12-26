@@ -141,6 +141,13 @@ test('T21/T23/T24: route follows catalog, keeps oldest due work and independent 
   assert.equal((await one("select count(*)::int n from motel.rooms where room_kind='waiting'")).n, 1)
   const positions = route.map((stop) => catalog.indexOf(stop.code))
   assert(positions.every((position, index) => index === 0 || position > positions[index - 1]))
+  const sample = ['1', '4', '8', '2A', '7A', '1.1', '1.6', '1.7A',
+    '2.1A', '2.6A', 'A1', 'A4', '2B', '1.3B']
+  assert.deepEqual(sample.toSorted((left, right) =>
+    catalog.indexOf(left) - catalog.indexOf(right)), sample)
+  const beforeGroupA = sample.filter((code) => code !== 'A1' && code !== 'A4')
+  assert.equal(beforeGroupA.length, 12)
+  assert.equal(beforeGroupA[beforeGroupA.indexOf('2.6A') + 1], '2B')
   const current = route.find((stop) => stop.lease === lease)
   assert.equal(current?.period, first)
   assert.equal(current?.electricity, 'missing')

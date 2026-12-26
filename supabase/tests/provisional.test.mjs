@@ -101,6 +101,9 @@ test('zero-delta actual settlement has a durable unique outcome and blocks old e
     command('revise_invoice', { iid: estimateInvoice, overrides: { reason: 'Thử sửa sau đối soát' } }),
     /settled_estimate_revision_review/,
   )
+  await assert.rejects(command('revise_water_estimate', {
+    iid: estimateInvoice, quantity: 5, reason: 'Thử sửa lượng sau đối soát',
+  }), /settled_estimate_revision_review/)
   assert.equal((await db.query('select count(*)::int n from motel.water_settlements where invoice_id=$1', [invoice])).rows[0].n, 1)
 })
 
@@ -252,6 +255,27 @@ test('draft-only estimate is never counted as already billed', async () => {
   const lines = (await call('get_invoice_detail', { iid: invoice })).snapshot.lines
   assert.equal(lines.find((line) => line.kind === 'water').quantity, 17)
   assert(!lines.some((line) => line.kind === 'water_estimate_offset'))
+})
+
+test('T23: a future due room is absent from the reading route', async () => {
+  const room = (await call('get_room_overview', {})).find((r) => r.code === '1.6A')
+  const today = (await db.query("select (now() at time zone 'Asia/Ho_Chi_Minh')::date::text d")).rows[0].d
+  const { lease: lid } = await command('open_lease', { p: {
+    room: room.id, started: `${today}T00:00:00+07:00`, primary: 'Khách thử ngày đến hạn',
+    others: [], confirmed: true, deposit: 0, rent: 0,
+    electricity: 0, water: 0, electricPrice: 0, waterPrice: 0,
+    internetPrice: 0, lines: 0, fixed: 0,
+  } })
+  assert(!(await call('get_reading_route', {})).some((stop) => stop.room === room.id))
+  const { rows: [dates] } = await db.query(
+    `select first_billing_month,bill_day,
+     motel.scheduled(first_billing_month,bill_day) due,
+     motel.scheduled(first_billing_month,bill_day)>(now() at time zone 'Asia/Ho_Chi_Minh')::date future
+     from motel.leases where id=$1`, [lid],
+  )
+  assert.equal(dates.future, true)
+  assert.equal((await db.query('select count(*)::int n from motel.schedule($1,$2)',
+    [lid, dates.due])).rows[0].n, 1)
 })
 
 test('negative invoice remains a readable review draft and cannot be issued', async () => {

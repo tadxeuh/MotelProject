@@ -40,19 +40,26 @@ async function fontFile() {
   return btoa(binary)
 }
 
-async function savePdf(sheet: Sheet, due: string | null, name: string) {
-  const doc = new jsPDF({
+const newPdf = () => new jsPDF({
     unit: 'mm',
     orientation: 'portrait',
     format: [148, 210],
     compress: true,
     putOnlyUsedFonts: true,
   })
-  doc.addFileToVFS('NotoSans-Regular.ttf', await fontFile())
-  doc.addFont('NotoSans-Regular.ttf', 'NotoBilling', 'normal')
+
+async function renderPdf(doc: jsPDF, sheet: Sheet, due: string | null, ownerCopy = false) {
+  if (!doc.existsFileInVFS('NotoSans-Regular.ttf')) {
+    doc.addFileToVFS('NotoSans-Regular.ttf', await fontFile())
+    doc.addFont('NotoSans-Regular.ttf', 'NotoBilling', 'normal')
+  }
   doc.setFont('NotoBilling')
   doc.setTextColor('#18382f')
   doc.setLineWidth(0.2)
+  if (ownerCopy) {
+    doc.setFontSize(8)
+    doc.text('CHỈ DÀNH CHO CHỦ · KHÔNG GỬI PDF TỔNG CHO KHÁCH', 11, 9)
+  }
   const left = 11
   const right = 137
   const width = right - left
@@ -141,7 +148,22 @@ async function savePdf(sheet: Sheet, due: string | null, name: string) {
   y += 7
   paragraph('Bằng chữ: ' + sheet.payable_words + '.')
   paragraph(settlement(due))
+}
+
+async function savePdf(sheet: Sheet, due: string | null, name: string) {
+  const doc = newPdf()
+  await renderPdf(doc, sheet, due)
   doc.save(name + '.pdf')
+}
+
+export async function exportGroupPdf(items: { sheet: Sheet; due: string | null }[]) {
+  if (!items.length) throw Error('empty_group')
+  const doc = newPdf()
+  for (const [index, item] of items.entries()) {
+    if (index) doc.addPage([148, 210], 'portrait')
+    await renderPdf(doc, item.sheet, item.due, true)
+  }
+  doc.save('BILLING-tong-chi-danh-cho-chu.pdf')
 }
 
 export async function exportSheet(

@@ -131,6 +131,30 @@ test('T33: replacement preserves two meter segments and zero new start', async (
   assert.equal(electricity.reduce((sum, line) => sum + line.quantity, 0), 120)
 })
 
+test('replacement with zero initial reading survives into the next period', async () => {
+  const room = (await call('get_room_overview', {})).find((r) => r.code === '1.5A')
+  const { lease: lid } = await command('open_lease', { p: {
+    room: room.id, started: '2024-11-15T10:00:00+07:00', primary: 'Khách thử mốc mới',
+    others: [], confirmed: true, deposit: 0, rent: 2000000,
+    electricity: 12350, water: 0, electricPrice: 4000, waterPrice: 15000,
+    internetPrice: 0, lines: 0, fixed: 0,
+  } })
+  const [first, second] = await command('ensure_period', { lid, billing_month: '2025-01-01' })
+  await command('replace_meter', { ...period(first, 0), meter_kind: 'electricity',
+    old_final: 12420, new_initial: 0, replaced_at: '2025-01-01T10:00:00+07:00' })
+  await command('save_reading', { ...period(first, 1), kind: 'water', reading: 0 })
+  const { invoice: oldInvoice } = await command('issue_invoice', period(first, 2))
+  assert.equal((await call('get_invoice_detail', { iid: oldInvoice })).snapshot.lines
+    .find((line) => line.kind === 'electricity').quantity, 70)
+  const next = (await call('get_billing_context', { lid })).find((row) => row.id === second)
+  assert.equal(next.electricity, 0)
+  await command('save_reading', { ...period(second, 0), kind: 'electricity', reading: 50 })
+  await command('save_reading', { ...period(second, 1), kind: 'water', reading: 0 })
+  const { invoice } = await command('issue_invoice', period(second, 2))
+  assert.equal((await call('get_invoice_detail', { iid: invoice })).snapshot.lines
+    .find((line) => line.kind === 'electricity').quantity, 50)
+})
+
 test('T19: two effective issued estimates are subtracted once, independent of payment', async () => {
   const [first, second, third] = await scenario('2.3A', 328, 2)
   await provisional(first, 9, 10)
@@ -195,6 +219,39 @@ test('T28: three full actual months 8/9/9 produce rounded provisional 9', async 
   )).rows[0].basis
   assert.equal(basis.history.length, 3)
   assert.deepEqual(basis.history.map((entry) => Number(entry.quantity)), [8, 9, 9])
+})
+
+test('T28: one or two full actual months use only eligible history', async () => {
+  for (const [code, values, expected] of [
+    ['1.2A', [8], 8],
+    ['1.3A', [8, 9], 9],
+  ]) {
+    const periods = await scenario(code, 0, values.length)
+    let end = 0
+    for (const [index, quantity] of values.entries()) {
+      end += quantity
+      await command('save_reading', { ...period(periods[index], 0), kind: 'water', reading: end })
+      await command('save_reading', { ...period(periods[index], 1), kind: 'electricity', reading: 0 })
+      await command('issue_invoice', period(periods[index], 2))
+    }
+    const estimate = await command('save_water_estimate', {
+      ...period(periods[values.length], 0), requested: null, reason: null,
+    })
+    assert.equal(estimate.quantity, expected)
+  }
+})
+
+test('draft-only estimate is never counted as already billed', async () => {
+  const [first] = await scenario('1.4A', 328, 1)
+  await command('save_water_estimate', {
+    ...period(first, 0), requested: 9, reason: 'Chờ đọc lại',
+  })
+  await command('save_reading', { ...period(first, 1), kind: 'electricity', reading: 0 })
+  await command('save_reading', { ...period(first, 2), kind: 'water', reading: 345 })
+  const { invoice } = await command('issue_invoice', period(first, 3))
+  const lines = (await call('get_invoice_detail', { iid: invoice })).snapshot.lines
+  assert.equal(lines.find((line) => line.kind === 'water').quantity, 17)
+  assert(!lines.some((line) => line.kind === 'water_estimate_offset'))
 })
 
 test('negative invoice remains a readable review draft and cannot be issued', async () => {

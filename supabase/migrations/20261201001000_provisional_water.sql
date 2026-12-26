@@ -11,7 +11,7 @@ create table motel.water_settlements (
  anchor_reading_id uuid not null references motel.readings,
  meter_id uuid not null references motel.meters,
  actual_reading_id uuid not null unique references motel.readings,
- invoice_id uuid not null unique references motel.invoices,
+ invoice_id uuid not null references motel.invoices,
  estimated_qty numeric(14,3) not null check(estimated_qty>=0),
  created_at timestamptz not null default now(),
  primary key(anchor_reading_id,meter_id)
@@ -41,13 +41,13 @@ begin
  select r.* into anchor from motel.readings r join motel.periods pr on pr.id=r.period_id
  where pr.lease_id=l.id and r.meter_id=m.id
  and ((pr.kind='regular' and pr.billing_month<p.billing_month and pr.state='issued'
-    and r.source='actual') or
+    and r.source in ('actual','import_anchor')) or
   (pr.kind='move_in' and r.source='handover' and pr.billing_month<=p.billing_month))
  order by pr.billing_month desc,case when r.source='actual' then 1 else 0 end desc,
  r.actual_at desc,r.id desc limit 1;
  if anchor.id is null then return null; end if;
  return jsonb_build_object('meter',m.id,'reading',anchor.id,
- 'value',case when anchor.source='handover' then anchor.start_actual else anchor.end_actual end);
+ 'value',case when anchor.source in ('handover','import_anchor') then anchor.start_actual else anchor.end_actual end);
 end $$;
 
 -- Extend the existing ambiguous-outcome reconciliation to the new commands.
@@ -243,9 +243,9 @@ begin
  select 5,'fixed','Phí cố định',1::numeric,rate.fixed_fee,rate.fixed_fee,
  null,null,null,null,null,null,null
  ) lines;
- select rd.* into water from motel.readings rd join motel.meters m on m.id=rd.meter_id
- where rd.period_id=pid and rd.source='actual' and m.kind='water' limit 1;
- if water.id is not null then
+ for water in select rd.* from motel.readings rd join motel.meters m on m.id=rd.meter_id
+  where rd.period_id=pid and rd.source='actual' and m.kind='water'
+  order by rd.segment_no loop
   select coalesce(sum(line.quantity),0),coalesce(jsonb_agg(jsonb_build_object(
    'invoice',inv.id,'revision',inv.revision,'line',line.seq,'quantity',line.quantity)),'[]'::jsonb),
    coalesce(bool_or(line.unit_price<>rate.water_price),false)
@@ -274,7 +274,7 @@ begin
      'basis',jsonb_build_object('effective_estimates',estimate_lines)));
    end if;
   end if;
- end if;
+ end loop;
  return charges;
 end $$;
 

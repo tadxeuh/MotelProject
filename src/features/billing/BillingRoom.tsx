@@ -10,6 +10,8 @@ import { dateLabel, money, day, timeZone } from '../../lib/format'
 
 const rpcNames = [
   'save_reading',
+  'save_water_estimate',
+  'confirm_water_estimate',
   'save_draft_charges',
   'issue_invoice',
   'mark_received',
@@ -224,8 +226,9 @@ const targetName = (target: Target) =>
   target.opening ? 'Mở sổ' : 'Kỳ ' + dateLabel(target.month!)
 
 function Draft({ p, room, submit, locked }: Common & { p: Period }) {
+  const estimate = p.lines.find((l) => l.kind === 'water_estimate')
   const missing =
-    p.lines.filter((l) => l.kind === 'electricity' || l.kind === 'water')
+    p.lines.filter((l) => l.kind === 'electricity' || l.kind === 'water' || l.kind === 'water_estimate')
       .length !== 2
   return (
     <>
@@ -273,6 +276,32 @@ function Draft({ p, room, submit, locked }: Common & { p: Period }) {
           </form>
         )
       })}
+      <details>
+        <summary>Không đọc được đồng hồ nước · ghi nước tạm</summary>
+        <p>Hệ thống dùng tối đa ba kỳ thực đủ tháng. Nếu chưa có lịch sử, nhập lượng tạm và lý do.</p>
+        <form onSubmit={(event) => {
+          const form = fields(event)
+          const raw = String(form.get('quantity') ?? '')
+          void submit({ name: 'save_water_estimate', args: {
+            pid: p.id, v: p.version, requested: raw === '' ? null : Number(raw),
+            reason: String(form.get('reason') ?? ''),
+          } })
+        }}>
+          <label>Lượng nước tạm (m³; để trống nếu dùng trung bình)
+            <input name="quantity" type="number" min="0" step="1" inputMode="numeric" defaultValue={estimate?.quantity} />
+          </label>
+          <label>Lý do khi nhập tay
+            <input name="reason" maxLength={300} />
+          </label>
+          <button className="link" disabled={locked || p.water === null}>Lưu nước tạm</button>
+        </form>
+        {estimate && (
+          <button className="link" disabled={locked || estimate.basis?.confirmed === true}
+            onClick={() => void submit({ name: 'confirm_water_estimate', args: { pid: p.id, v: p.version } })}>
+            {estimate.basis?.confirmed ? 'Đã xác nhận nước tạm' : `Xác nhận ${estimate.quantity} m³ tạm tính`}
+          </button>
+        )}
+      </details>
       <BillingSheet
         sheet={{ ...p.projection, room: room.code, month: p.month }}
       />
@@ -309,7 +338,7 @@ function Draft({ p, room, submit, locked }: Common & { p: Period }) {
       {missing && <p>Cần đủ số điện và nước trước khi phát hành.</p>}
       <button
         className="cta"
-        disabled={locked || missing}
+        disabled={locked || missing || (!!estimate && !estimate.basis?.confirmed)}
         onClick={() =>
           submit({ name: 'issue_invoice', args: { pid: p.id, v: p.version } })
         }

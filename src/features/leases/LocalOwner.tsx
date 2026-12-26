@@ -69,6 +69,8 @@ const actions = {
   update_lease_members: 'members',
   ensure_period: 'ensure',
   save_reading: 'reading',
+  save_water_estimate: 'water_estimate',
+  confirm_water_estimate: 'confirm_water_estimate',
   save_draft_charges: 'draft_charges',
   issue_invoice: 'issue',
   mark_received: 'received',
@@ -190,6 +192,9 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                   invalid_override:
                     'Số điều chỉnh không hợp lệ. Kiểm tra các dòng phí và giảm trừ.',
                   missing_readings: 'Cần đủ số điện và nước.',
+                  estimate_mismatch: 'Lượng nước tạm khác trung bình lịch sử.',
+                  estimate_reason_required: 'Cần nhập lượng tạm và lý do khi không có lịch sử.',
+                  estimate_confirmation_required: 'Chủ cần xác nhận nước tạm trước khi phát hành.',
                   duplicate_rent_warning:
                     'Đối chiếu tiền tháng đầu để tránh thu trùng.',
                   stale_invoice:

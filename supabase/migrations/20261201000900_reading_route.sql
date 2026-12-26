@@ -11,10 +11,12 @@ begin
    'lease',l.id,'month',work.month_start,'due',work.due,'period',p.id,
    'version',p.draft_version,'invoice',i.id,
    'electricity',case when electric.id is null then 'missing' else 'actual' end,
-   'water',case when water.id is null then 'missing' else 'actual' end,
+   'water',case when water.id is null then 'missing' when water.source='estimate'
+     then 'estimate_draft' else 'actual' end,
    'visit',case when electric.id is null and water.id is null then 'not_visited'
      when electric.id is null or water.id is null then 'in_progress' else 'visited' end,
-   'readiness',case when electric.id is not null and water.id is not null then 'ready_actual'
+   'readiness',case when electric.id is not null and water.source='estimate' then 'ready_with_estimate'
+     when electric.id is not null and water.source='actual' then 'ready_actual'
      else 'not_ready' end
   ) order by r.route_order)
   from motel.rooms r
@@ -34,8 +36,8 @@ begin
    where rd.period_id=p.id and rd.source='actual' and m.kind='electricity' limit 1
   ) electric on true
   left join lateral (
-   select rd.id from motel.readings rd join motel.meters m on m.id=rd.meter_id
-   where rd.period_id=p.id and rd.source='actual' and m.kind='water' limit 1
+   select rd.id,rd.source from motel.readings rd join motel.meters m on m.id=rd.meter_id
+   where rd.period_id=p.id and rd.source in ('actual','estimate') and m.kind='water' limit 1
   ) water on true
   where r.room_kind='regular'
  ),'[]'::jsonb);

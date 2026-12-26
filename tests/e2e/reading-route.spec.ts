@@ -25,19 +25,22 @@ test('T07/T24: skip another stop, retain failed electric input and safely retry'
     return response.json()
   }
   const rooms = await rpc('get_room_overview', {}) as { code: string; id: string }[]
-  const room = rooms.find((entry) => entry.code === '2.8A')!
-  const opened = await rpc('open_lease', { k: randomUUID(), p: {
-    room: room.id, started: '2024-11-15T10:00:00+07:00', primary: 'Khách thử tuyến',
-    others: [], confirmed: true, deposit: 0, rent: 2000000,
-    electricity: 0, water: 0, electricPrice: 4000, waterPrice: 15000,
-    internetPrice: 0, lines: 0, fixed: 0,
-  } })
-  await rpc('ensure_period', {
-    k: randomUUID(), lid: opened.lease, billing_month: '2024-12-01',
-  })
+  for (const code of ['1.8A', '2.8A']) {
+    const room = rooms.find((entry) => entry.code === code)!
+    const opened = await rpc('open_lease', { k: randomUUID(), p: {
+      room: room.id, started: '2024-11-15T10:00:00+07:00', primary: 'Khách thử tuyến',
+      others: [], confirmed: true, deposit: 0, rent: 2000000,
+      electricity: 0, water: 0, electricPrice: 4000, waterPrice: 15000,
+      internetPrice: 0, lines: 0, fixed: 0,
+    } })
+    await rpc('ensure_period', {
+      k: randomUUID(), lid: opened.lease, billing_month: '2024-12-01',
+    })
+  }
   await page.reload()
   await login()
   const route = page.getByRole('region', { name: 'Tuyến ghi điện nước' })
+  await expect(route.getByRole('button', { name: 'Mở phòng 1.8A' })).toBeVisible()
   await expect(route.getByRole('button', { name: 'Mở phòng 2.8A' })).toBeVisible()
   // Open this stop directly; earlier eligible stops stay on the route.
   await route.getByRole('button', { name: 'Mở phòng 2.8A' }).click()
@@ -54,4 +57,7 @@ test('T07/T24: skip another stop, retain failed electric input and safely retry'
   await retry.click()
   await expect(page.getByText('Đã lưu thao tác.')).toBeVisible()
   await expect(page.getByLabel('Nước · Chỉ số mới')).toHaveValue('')
+  await page.getByRole('button', { name: 'Về danh sách' }).click()
+  await expect(route.getByRole('button', { name: 'Mở phòng 1.8A' })).toBeVisible()
+  await expect(route.getByRole('button', { name: 'Mở phòng 2.8A' })).toBeVisible()
 })

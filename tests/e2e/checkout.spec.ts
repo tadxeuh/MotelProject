@@ -51,6 +51,7 @@ test('T11/T31: owner settles actual refund and completes early checkout', async 
   await expect(page.getByText('Cọc thực còn giữ: 0 đ', { exact: false })).toBeVisible()
   await page.getByLabel('Chủ duyệt xử lý cọc khi trả trước sáu tháng').check()
   await page.getByRole('button', { name: 'Hoàn tất bàn giao' }).click()
+  await expect.poll(async () => (await rpc('get_checkout_context', { lid: lease.lease })).active).toBe(false)
   const result = await rpc('get_checkout_context', { lid: lease.lease })
   expect(result.active).toBe(false)
   expect(result.handover.debt_at_close).toBe(0)

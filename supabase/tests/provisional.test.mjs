@@ -13,12 +13,12 @@ async function call(name, args) {
 }
 const command = (name, args, k = uuid()) => call(name, { k, ...args })
 const period = (pid, v) => ({ pid, v })
-async function scenario(code, water, numberOfMonths) {
+async function scenario(code, water, numberOfMonths, rent = 2000000) {
   const room = (await call('get_room_overview', {})).find((r) => r.code === code)
   const { lease: lid } = await command('open_lease', {
     p: {
       room: room.id, started: '2024-11-15T10:00:00+07:00', primary: 'Khách thử ' + code,
-      others: [], confirmed: true, deposit: 0, rent: 2000000,
+      others: [], confirmed: true, deposit: 0, rent,
       electricity: 0, water, electricPrice: 4000, waterPrice: 15000,
       internetPrice: 0, lines: 0, fixed: 0,
     },
@@ -174,4 +174,34 @@ test('T28: three full actual months 8/9/9 produce rounded provisional 9', async 
   )).rows[0].basis
   assert.equal(basis.history.length, 3)
   assert.deepEqual(basis.history.map((entry) => Number(entry.quantity)), [8, 9, 9])
+})
+
+test('negative invoice remains a readable review draft and cannot be issued', async () => {
+  const [first, second] = await scenario('2.6A', 328, 1, 0)
+  await provisional(first, 9, 0)
+  await command('save_reading', { ...period(second, 0), kind: 'water', reading: 328 })
+  await command('save_reading', { ...period(second, 1), kind: 'electricity', reading: 0 })
+  const context = await call('get_billing_context', { lid: (
+    await db.query('select lease_id from motel.periods where id=$1', [second])
+  ).rows[0].lease_id })
+  assert(context.find((row) => row.id === second).lines.some((line) =>
+    line.kind === 'water_review' && line.basis.review_reason === 'negative_total'))
+  await assert.rejects(command('issue_invoice', period(second, 2)), /reconciliation_credit_exceeds_invoice/)
+})
+
+test('different water rate blocks automatic monetary settlement', async () => {
+  const [first, second] = await scenario('2.7A', 328, 1)
+  await provisional(first, 9, 0)
+  const { rows: [p] } = await db.query('select lease_id,rate_id,scheduled_on from motel.periods where id=$1', [second])
+  await db.query('update motel.lease_rates set valid_to=$2 where id=$1', [p.rate_id, p.scheduled_on])
+  const { rows: [rate] } = await db.query(
+    `insert into motel.lease_rates(lease_id,valid_from,rent,electric_price,water_price,
+     internet_unit_price,internet_lines,fixed_fee)
+     values($1,$2,2000000,4000,16000,0,0,0) returning id`,
+    [p.lease_id, p.scheduled_on],
+  )
+  await db.query('update motel.periods set rate_id=$2 where id=$1', [second, rate.id])
+  await command('save_reading', { ...period(second, 0), kind: 'water', reading: 345 })
+  await command('save_reading', { ...period(second, 1), kind: 'electricity', reading: 0 })
+  await assert.rejects(command('issue_invoice', period(second, 2)), /reconciliation_rate_review/)
 })

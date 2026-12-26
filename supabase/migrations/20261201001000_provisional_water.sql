@@ -254,14 +254,25 @@ begin
   where inv.state='issued' and line.kind='water_estimate'
    and line.basis_snapshot->>'anchor_reading_id'=water.previous_actual_reading_id::text
    and line.basis_snapshot->>'meter_id'=water.meter_id::text;
-  if differing_price then raise exception 'reconciliation_rate_review'; end if;
   if estimate>0 then
-   charges:=charges||jsonb_build_array(jsonb_build_object(
-    'kind','water_estimate_offset','label','Trừ nước đã tạm tính',
-    'quantity',estimate,'unit_price',rate.water_price,'amount',-round(estimate*rate.water_price)::bigint,
-    'reading_id',null,'start',null,'end',null,'source','offset','unit','m³',
-    'anchor_reading_id',water.previous_actual_reading_id,'meter_id',water.meter_id,
-    'basis',jsonb_build_object('effective_estimates',estimate_lines)));
+   if differing_price or (select sum((x->>'amount')::bigint) from jsonb_array_elements(charges) x)
+      <round(estimate*rate.water_price)::bigint then
+    charges:=charges||jsonb_build_array(jsonb_build_object(
+     'kind','water_review','label',case when differing_price then 'Nước tạm khác giá · cần duyệt'
+      else 'Giảm nước vượt tổng phiếu · cần duyệt' end,
+     'quantity',estimate,'unit_price',0,'amount',0,'reading_id',null,
+     'start',null,'end',null,'source','review','unit','m³',
+     'anchor_reading_id',water.previous_actual_reading_id,'meter_id',water.meter_id,
+     'basis',jsonb_build_object('effective_estimates',estimate_lines,
+      'review_reason',case when differing_price then 'rate_change' else 'negative_total' end)));
+   else
+    charges:=charges||jsonb_build_array(jsonb_build_object(
+     'kind','water_estimate_offset','label','Trừ nước đã tạm tính',
+     'quantity',estimate,'unit_price',rate.water_price,'amount',-round(estimate*rate.water_price)::bigint,
+     'reading_id',null,'start',null,'end',null,'source','offset','unit','m³',
+     'anchor_reading_id',water.previous_actual_reading_id,'meter_id',water.meter_id,
+     'basis',jsonb_build_object('effective_estimates',estimate_lines)));
+   end if;
   end if;
  end if;
  return charges;
@@ -276,6 +287,10 @@ begin
  p:=motel.lock_billing(pid,v);
  if p.scheduled_on>(now() at time zone 'Asia/Ho_Chi_Minh')::date then raise exception 'not_due'; end if;
  lines:=motel.charges(pid,p.draft_charges);
+ if exists(select from jsonb_array_elements(lines) x where x->>'kind'='water_review'
+  and x->'basis'->>'review_reason'='rate_change') then raise exception 'reconciliation_rate_review'; end if;
+ if exists(select from jsonb_array_elements(lines) x where x->>'kind'='water_review')
+ then raise exception 'reconciliation_credit_exceeds_invoice'; end if;
  if (select count(distinct case when x->>'kind'='water_estimate' then 'water' else x->>'kind' end)
   from jsonb_array_elements(lines) x
   where x->>'kind' in ('electricity','water','water_estimate'))<>2 then raise exception 'missing_readings'; end if;

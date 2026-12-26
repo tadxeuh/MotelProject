@@ -228,6 +228,7 @@ const targetName = (target: Target) =>
 
 function Draft({ p, room, submit, locked }: Common & { p: Period }) {
   const estimate = p.lines.find((l) => l.kind === 'water_estimate')
+  const review = p.lines.find((l) => l.kind === 'water_review')
   const missing = !p.lines.some((l) => l.kind === 'electricity') ||
     !p.lines.some((l) => l.kind === 'water' || l.kind === 'water_estimate')
   return (
@@ -357,9 +358,10 @@ function Draft({ p, room, submit, locked }: Common & { p: Period }) {
         </form>
       </details>
       {missing && <p>Cần đủ số điện và nước trước khi phát hành.</p>}
+      {review && <p role="alert">{review.label}. Xem lượng thực và lượng đã tạm; chủ cần duyệt điều chỉnh riêng.</p>}
       <button
         className="cta"
-        disabled={locked || missing || (!!estimate && !estimate.basis?.confirmed)}
+        disabled={locked || missing || !!review || (!!estimate && !estimate.basis?.confirmed)}
         onClick={() =>
           submit({ name: 'issue_invoice', args: { pid: p.id, v: p.version } })
         }

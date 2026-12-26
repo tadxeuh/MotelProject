@@ -239,7 +239,6 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
       await client.invalidateQueries({ queryKey: ['integration', owner] })
     } catch {
       setUnknown(true)
-      setRecovery(localStorage.getItem(pendingStorage))
     } finally {
       busy.current = false
       setPending(false)

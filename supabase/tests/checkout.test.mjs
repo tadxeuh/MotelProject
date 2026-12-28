@@ -17,7 +17,9 @@ before(async () => {
   const credentials = await account(db, 'owner')
   const { error } = await owner.auth.signInWithPassword(credentials)
   if (error) throw error
-  rooms = (await call('get_room_overview')).filter((r) => r.kind === 'regular' && !r.lease)
+  const catalog = await call('get_room_overview')
+  rooms = ['1.3', '1.4'].map(code => catalog.find(r => r.code === code && r.condition === 'ready' && !r.lease))
+  assert(rooms.every(Boolean), 'Checkout fixtures are reserved for this suite')
 })
 after(async () => db.end())
 

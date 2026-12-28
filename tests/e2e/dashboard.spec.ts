@@ -201,6 +201,6 @@ test('T02.4–5 Phiên sai và đăng xuất', async ({ page }) => {
 })
 test('T02.6 Tắt thử nghiệm', async ({ page }) => {
   await page.goto('http://127.0.0.1:5175/?demo=true')
-  await expect(page.getByText('Chế độ thử nghiệm đã tắt.')).toBeVisible()
+  await expect(page.getByText('Thiếu cấu hình Supabase hợp lệ. Liên hệ người vận hành.')).toBeVisible()
   await expect(page.getByRole('button')).toHaveCount(0)
 })

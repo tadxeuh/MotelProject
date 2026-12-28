@@ -51,3 +51,17 @@
     grid-template-columns: repeat(4, 1fr);
   }
 }
+.group-filters { display: flex; gap: .5rem; flex-wrap: wrap; margin: .8rem 0; }
+.group-row { display: flex; align-items: flex-start; gap: .8rem; padding: .8rem 0; border-bottom: 1px solid #d9e2dd; }
+.group-row input[type='checkbox'] { flex: none; width: 1.35rem; height: 1.35rem; }
+.group-row > div { min-width: 0; flex: 1; }
+.group-row .billing-sheet { overflow-x: auto; }
+.checkout { min-width: 0; max-width: 100%; }
+.checkout select { display: block; width: 100%; min-width: 0; max-width: 100%; }
+.checkout .billing-sheet { max-width: 100%; overflow-x: auto; }
+
+.receivables dl { display: grid; gap: .5rem; margin: .75rem 0; }
+.receivables dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem; }
+.receivables dd { font-weight: 700; margin: 0; }
+.receivable-row { border-top: 1px solid #d9e2dd; padding: .75rem 0; overflow-wrap: anywhere; }
+.receivable-row select { display: block; width: 100%; }

@@ -15,7 +15,7 @@
 | MT-06 | Quyết toán và bàn giao | MT-04 Q3 | F05 F06 | R2 R5 R7 | S1 S2 S4 | T04 T11 T31 T35 | PR #12 CI đạt, chờ review |
 | MT-07 | Cổng khách, phòng trống, chờ | MT-06 Q4 | F07 F01 F05 | R6 R7 | S1 S2 S3 S4 | T12 T17 T18 T27 | Sau MVP (PO 28/12) |
 | MT-08 | Gửi tự động và đối soát | MT-05 MT-07 Q4 | F04 F05 | R5 R7 | S1 S3 S4 S5 | T13 T27 | Sau MVP |
-| MT-09 | Chuyển nguồn dữ liệu | MT-05 MT-06 Q2 Q3 Q4 | F02 | R8 | S1 S2 S3 S4 S5 | T14 T32 T36 | Chưa triển khai |
+| MT-09 | Chuyển nguồn dữ liệu | MT-05 MT-06 Q2 Q3 Q4 | F02 | R8 | S1 S2 S3 S4 S5 | T14 T32 T36 | Đang build preflight dữ liệu giả |
 
 Cột cần trước áp dụng khi triển khai thật. Có thể phân tích trước bằng dữ liệu giả. PO 28/12: MVP chủ trọ, MT-07/08 sau go-live; MT-09 phụ thuộc core MT-05/06. Dùng mã MT hai chữ số. Tên và số cột dùng cho công cụ trích việc. Mục kiểm tra liệt kê từng mã rời.
 
@@ -105,6 +105,8 @@ MT-05 | Nhánh feat/mt-05-group-billing xếp trên PR #7: RPC đọc nhóm ch�
 MT-06 | PO chốt hai lựa chọn thu đủ/cho nợ kèm lý do và chỉ ghi hoàn cọc sau xác nhận thực chi. Nhánh feat/mt-06-checkout dựa PR #7: phiếu checkout kỳ lẻ, bù/hoàn cọc, bàn giao thu hồi quyền và test T11/T31/T35. Local gate và CI đúng 5203a75 đạt; chưa independent review, nghiệm thu, merge hoặc production.
 
 OPS-02 | PR #14 CI #56 đạt trên 2054f3f: tổng công nợ hiện tại và thu nợ đợt đã đóng. OPS-03 đang build báo cáo tháng theo ngày phát hành thực tế (PO 28/12), chốt ngày Việt Nam, tách tiền thu/bù cọc/dư mở sổ, kiểm lịch sử phiên bản và quyền. Chưa nghiệm thu/production.
+
+MT-09 | Preflight hợp đồng chuẩn hóa theo database.md §9, kiểm lỗi và tổng riêng nợ, dư, cọc, nước tạm; test dữ liệu giả. Chưa có lệnh nhập DB, chưa dry run nguồn thật, chưa T14/restore/cutover.
 
 Giữ tối đa một dòng hiện hành cho mỗi MT. Trong lần bàn giao thay dòng có cùng mã, không chép lại lịch sử.
 

@@ -72,7 +72,7 @@ test('T02: owner only, report balance equation, current snapshot matches receiva
  await assert.rejects(call('get_owner_month_report',{report_month:'2025-01-01'},tenant))
  await assert.rejects(call('get_owner_month_report',{report_month:'2025-01-01'},api()))
  await assert.rejects(report('2025-01-02'),/invalid_report_month/)
- const current=(await db.query("select date_trunc('month',now() at time zone 'Asia/Ho_Chi_Minh')::date::text month")).rows[0].month
+ const current=(await db.query("select date_trunc('month',now() at time zone 'Asia/Ho_Chi_Minh')::date::text as report_month")).rows[0].report_month
  const s=(await report(current)).summary
  const live=(await call('get_owner_receivables')).summary
  assert.equal(s.closing_balance,s.opening_balance+s.imported_opening+s.charges-s.cash_received-s.deposit_applied)

@@ -1,7 +1,7 @@
 # SheetProjMotel · Master Roadmap
 
-**Status:** PM proposal for Product Owner approval  
-**Reviewed repository baseline:** 3c8f72c3e5de608b738c0e7abc7268aaa12f61ea
+**Status:** PO-approved owner-only MVP scope, 28/12/2026; release gates still pending  
+**Reviewed repository baseline:** 3a7c8cc9ad70e933fb61042ac2deae6c922ff09b
 
 ## Product outcome
 Mobile-first system for one boarding-house property: 50 regular rooms plus one waiting-room position. Manage room/lease lifecycle, readings, BILLING, collections, receivables, deposits, checkout and safe migration from Google Sheets.
@@ -12,20 +12,20 @@ Non-negotiables: financial correctness, data integrity/traceability, authorizati
 | MT | Outcome | Dependency / status |
 |---|---|---|
 | MT-00 | Product and architecture | Design reviewed |
-| MT-01 | Web foundation/dashboard | Merged |
+| MT-01 | Web foundation/dashboard | Merged demo; live financial dashboard required |
 | MT-02 | Move-in/lease | Merged |
 | MT-03 | Single-room BILLING and collection | PR #4 merged |
-| MT-04 | Meter route, provisional water, reconciliation, basic meter replacement | Next planning task |
-| MT-05 | Group billing/private sharing | After MT-04 contracts |
-| MT-06 | Checkout/deposit settlement/handover | MT-03 + MT-04 |
-| MT-07 | Tenant portal/vacancy/waitlist | Optional for initial owner-operated go-live; depends on approved customer model |
-| MT-08 | Messaging/payment automation | After MT-05/07 and provider/budget approval |
+| MT-04 | Meter route, provisional water, reconciliation, basic meter replacement | PR #7 ac3dcab, CI pass; review/merge pending |
+| MT-05 | Group billing/private sharing | PR #9 6a306e9, CI pass; review/merge pending |
+| MT-06 | Checkout/deposit settlement/handover | PR #12 5203a75, CI pass; review/merge pending |
+| MT-07 | Tenant portal/vacancy/waitlist | Post-MVP (PO approved 28/12) |
+| MT-08 | Messaging/payment automation | Post-MVP (PO approved 28/12); provider/budget approval needed |
 | MT-09 | Sheet migration/reconciliation/cutover | Prepare early; cutover after relevant core flows and recovery gates |
 
-These dependency changes are PM recommendations. Preserve current log.md mappings until PO approval.
+PO approved owner-only initial operation on 28/12: MT-07/08 are post-MVP; MT-09 no longer depends on MT-07 for initial release. Integration, independent review, PO acceptance and go-live remain separate gates.
 
 ## Production stages
-A. Complete core operations: MT-04, MT-05, MT-06.
+A. Complete core operations: integrate MT-04/05/06 + OPS-01 (PR #10 0a2a255, CI pass); resolve findings; add live Dashboard and collection of remaining debt after checkout.
 B. Production readiness: hosting/domain/cost approval, production Auth/RLS/Storage, secrets, monitoring, backup/restore, incident handling and owner runbook.
 C. Migration/cutover: sanitized dry runs, mapping, reconciliation room-by-room/lease-by-lease, rollback and explicit PO approval.
 D. Customer experience: MT-07 when tenant self-service is required.
@@ -45,4 +45,4 @@ E. Automation: MT-08 after recipients, invoice states, payment verification, pro
 GitHub merge is not production release. Deployment is not data cutover.
 
 ## Scope principles
-Manual private sharing can support initial owner-operated operation if PO accepts. MT-07 is not automatically day-one mandatory. MT-08 is not mandatory while safe manual procedures suffice. MT-09 preparation can run early; cutover is gated. Basic meter replacement needed for T33 is in MT-04; broader METER-04/05 remains post-MVP pending approval. Do not add persistent offline sync, multi-property SaaS or unapproved integrations.
+Initial owner-operated scope uses manual private sharing (PO approved 28/12). MT-07/08 follow initial go-live. MT-09 preparation can run early; cutover is gated. Basic meter replacement needed for T33 is in MT-04; broader METER-04/05 remains post-MVP pending approval. Do not add persistent offline sync, multi-property SaaS or unapproved integrations.

@@ -1,6 +1,6 @@
 # Kế hoạch đưa SheetProjMotel vào vận hành MVP
 
-**28/12/2026 · phạm vi MVP đã được PO duyệt.** Main `3a7c8cc`; PR #7 `ac3dcab`, #9 `6a306e9`, #10 `0a2a255`, #12 `5203a75` đều CI đạt trên HEAD riêng, chưa review độc lập/merge. Nhánh tích hợp đang được kiểm tra; chưa deploy.
+**28/12/2026 · phạm vi MVP đã được PO duyệt.** Main `3a7c8cc`; PR #7 `ac3dcab`, #9 `6a306e9`, #10 `0a2a255`, #12 `5203a75` đều CI đạt trên HEAD riêng, chưa review độc lập/merge. Bản tích hợp #13 `35c65ed` đạt CI #55 (SQL/Auth 42/42, Playwright 18/18, PDF A5); chưa merge/deploy. OPS-02 #14 đang kiểm chứng tổng công nợ hiện tại và thu nợ khách cũ.
 
 ## Định nghĩa hoàn thành
 
@@ -36,3 +36,9 @@ MT-05/MT-06 có thể discovery song song nhưng thay đổi DB/phiếu/cọc ph
 ## Nhịp báo cáo
 
 Sau mỗi chặng: branch/HEAD, PR, phần code thực có, test local và CI đúng SHA, finding còn lại, bằng chứng đã ẩn dữ liệu, quyết định PO và bước kế. Không tuyên bố vận hành khi chưa có URL production và đã kiểm tra dữ liệu/khôi phục.
+
+## Discovery tiếp theo (28/12)
+
+- Dashboard tháng: xác nhận PO chọn tháng phát hành hay tháng danh nghĩa khi phát hành muộn; dư đầu kỳ/phát sinh/thu và điều chỉnh phải đối chiếu theo cùng cửa sổ, không cộng prior_balance_snapshot; giữ cọc nhận/hoàn riêng và bù cọc tách khỏi thực thu tiền mặt. Dùng hóa đơn hiệu lực tại mốc báo cáo, số dư theo lease ID, không bù khách khác. Không suy ra số lịch sử từ snapshot hiện tại.
+- MT-09: `open_lease` luôn tạo move_in và thu tiền, nên không dùng cho import B. Discovery source, mapping, normalized rows và báo cáo lỗi trước khi viết command nhập. `opening_balances` có source_ref unique, deposits có kind opening, readings có import_anchor; cần lô nhập có fingerprint, không tạo doanh thu cũ. Nước tạm chưa bù phải có provenance riêng, vì MT-04 hiện chỉ trừ phiếu phát hành hiệu lực; không tạo phiếu giả để nhập lịch sử. Nếu có đợt đóng vẫn còn nợ, giữ lease riêng hoặc ngoại lệ được chủ xác nhận, không gắn sang khách mới. Test T14/T32/T36 trên dữ liệu giả trước dry run có nguồn. Không ghi link hoặc dữ liệu khách vào repo.
+- Production: chưa tạo staging/production. Chuẩn bị dự án tách biệt, migration theo thứ tự, chủ thử nghiệm, backup/restore và smoke test; chỉ làm sau khi PO duyệt môi trường và quyền. Sheet vẫn là nguồn vận hành đến ngày cutover được chốt.

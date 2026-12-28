@@ -91,11 +91,42 @@ test('T31/T35: owner can explicitly close with debt and reason, no duplicate off
   assert.equal((await db.query("select count(*)::int n from motel.deposits where lease_id=$1 and kind='offset'", [lid])).rows[0].n, 1)
   await assert.rejects(command('complete_handover', { lid, mode: 'collect_full', reason: '', room_condition: 'ready', early_approved: true }), /debt_unresolved/)
   await assert.rejects(command('complete_handover', { lid, mode: 'allow_debt', reason: '', room_condition: 'ready', early_approved: true }), /debt_unresolved/)
-  const result = await command('complete_handover', { lid, mode: 'allow_debt', reason: 'Chủ đồng ý khách trả sau', room_condition: 'maintenance', early_approved: true })
+  const result = await command('complete_handover', { lid, mode: 'allow_debt', reason: 'Chủ đồng ý khách trả sau', room_condition: 'ready', early_approved: true })
   assert.equal(result.debt, 600000)
   const event = (await db.query('select mode,reason,debt_at_close,condition from motel.checkout_events where lease_id=$1', [lid])).rows[0]
   assert.equal(event.mode, 'allow_debt')
   assert.equal(event.debt_at_close, '600000')
-  assert.equal(event.condition, 'maintenance')
+  assert.equal(event.condition, 'ready')
   assert.equal((await call('get_checkout_context', { lid })).balance, 600000)
+  // New tenant starts after the historical lease, with independent balance.
+  const newLease = await command('open_lease', { p: {
+    room: rooms[1].id, started: new Date().toISOString(), primary: 'Khách mới độc lập',
+    others: [], confirmed: true, deposit: 100000, rent: 2500000,
+    electricity: 100, water: 10, electricPrice: 4000, waterPrice: 15000,
+    internetPrice: 80000, lines: 1, fixed: 0,
+  } })
+  const tenant = api()
+  assert.equal((await tenant.auth.signInWithPassword(await account(db, 'tenant'))).error, null)
+  await assert.rejects(call('get_owner_receivables', {}, tenant))
+  await assert.rejects(call('get_owner_receivables', {}, anon))
+  const old = (await call('get_owner_receivables')).closed.find(r => r.id === lid)
+  assert.equal(old.balance, 600000)
+  const newBalance = (await call('get_checkout_context', { lid: newLease.lease })).balance
+  const payment = { amount: 400000, method: 'cash', allocations: [{ id: first.id, invoice: opened.invoice, amount: 400000 }] }
+  const args = { lid, p: payment }
+  await assert.rejects(call('collect_closed_debt', { k: uuid(), ...args }, tenant))
+  await assert.rejects(command('collect_closed_debt', { lid: newLease.lease, p: payment }), /closed_lease_required/)
+  const k1 = uuid(), k2 = uuid()
+  const race = await Promise.allSettled([command('collect_closed_debt', args, k1), command('collect_closed_debt', args, k2)])
+  assert.equal(race.filter(r => r.status === 'fulfilled').length, 1)
+  const winner = race[0].status === 'fulfilled' ? k1 : k2
+  const receipt = race.find(r => r.status === 'fulfilled').value
+  assert.deepEqual(await command('collect_closed_debt', args, winner), receipt)
+  assert.equal((await call('reconcile_mt02_command', { op: 'collect_closed_debt', k: winner })).committed, true)
+  assert.equal((await call('get_owner_receivables')).closed.find(r => r.id === lid).balance, 200000)
+  await assert.rejects(command('collect_closed_debt', args), /closed_debt_exceeded/)
+  await command('collect_closed_debt', { lid, p: { ...payment, amount: 200000, allocations: [{ id: first.id, invoice: opened.invoice, amount: 200000 }] } })
+  assert.equal((await call('get_checkout_context', { lid })).balance, 0)
+  assert.equal((await call('get_owner_receivables')).closed.some(r => r.id === lid), false)
+  assert.equal((await call('get_checkout_context', { lid: newLease.lease })).balance, newBalance)
 })

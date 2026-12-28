@@ -9,6 +9,7 @@ import MoveIn from './MoveIn'
 import ReadingRoute from '../readings/ReadingRoute'
 import GroupBilling from '../billing/GroupBilling'
 import Checkout, { type CheckoutCommand } from './Checkout'
+import OwnerReceivables, { type ReceivablesCommand } from './OwnerReceivables'
 import './leases.css'
 
 export default function LocalOwner() {
@@ -107,6 +108,7 @@ export default function LocalOwner() {
 type Command =
   | BillingCommand
   | CheckoutCommand
+  | ReceivablesCommand
   | {
       name: 'open_lease' | 'update_lease_members' | 'ensure_period'
       args: Record<string, unknown>
@@ -131,6 +133,7 @@ const actions = {
   open_checkout: 'open_checkout',
   settle_deposit: 'settle_deposit',
   complete_handover: 'complete_handover',
+  collect_closed_debt: 'collect_closed_debt',
 } as const
 
 function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
@@ -276,6 +279,8 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                   refund_with_debt_review: 'Cần bù khoản nợ đang có trước khi hoàn cọc còn lại.',
                   deposit_unsettled: 'Cần bù hoặc hoàn hết cọc trước khi bàn giao.',
                   debt_unresolved: 'Cần thu đủ, hoặc chọn cho nợ và ghi lý do.',
+                  closed_debt_exceeded: 'Số thu vượt nợ ròng mới nhất. Kiểm tra lại.',
+                  closed_lease_required: 'Đợt thuê này chưa đóng.',
                   credit_unresolved: 'Còn tiền dư chưa xử lý trước khi bàn giao.',
                   early_checkout_approval_required: 'Chủ cần duyệt cọc khi trả trước sáu tháng.',
                   checkout_required: 'Cần chốt số và phát hành phiếu kỳ cuối trước.',
@@ -287,7 +292,7 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
         )
         return
       }
-      if (name === 'record_payment') {
+      if (name === 'record_payment' || name === 'collect_closed_debt') {
         rejectedReceipt.current = null
         setPaymentRevision((revision) => revision + 1)
       }
@@ -298,7 +303,7 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
             ? 'Đã mở lượt ghi.'
             : name === 'update_lease_members'
               ? 'Đã lưu người ở.'
-              : name === 'record_payment'
+              : name === 'record_payment' || name === 'collect_closed_debt'
                 ? 'Đã ghi nhận thu.'
                 : 'Đã lưu thao tác.',
         )
@@ -364,6 +369,8 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
           <p>Đang tải phòng…</p>
         ) : !room && !receipt ? (
           <>
+            <OwnerReceivables owner={owner} submit={submit} locked={locked} paymentRevision={paymentRevision} />
+            {unknown && <button className="cta" disabled={pending} onClick={() => submit(intent.current!)}>Chưa rõ kết quả · Thử lại cùng yêu cầu</button>}
             <button className="cta" onClick={() => setGroupOpen((value) => !value)}
               aria-expanded={groupOpen}>Duyệt và xuất nhóm</button>
             {groupOpen && <GroupBilling owner={owner} onRoom={(id) => {

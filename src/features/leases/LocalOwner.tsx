@@ -10,6 +10,7 @@ import ReadingRoute from '../readings/ReadingRoute'
 import GroupBilling from '../billing/GroupBilling'
 import Checkout, { type CheckoutCommand } from './Checkout'
 import OwnerReceivables, { type ReceivablesCommand } from './OwnerReceivables'
+import OwnerMonthReport from '../dashboard/OwnerMonthReport'
 import './leases.css'
 
 export default function LocalOwner() {
@@ -369,6 +370,7 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
           <p>Đang tải phòng…</p>
         ) : !room && !receipt ? (
           <>
+            <OwnerMonthReport owner={owner} />
             <OwnerReceivables owner={owner} submit={submit} locked={locked} paymentRevision={paymentRevision} />
             {unknown && <button className="cta" disabled={pending} onClick={() => submit(intent.current!)}>Chưa rõ kết quả · Thử lại cùng yêu cầu</button>}
             <button className="cta" onClick={() => setGroupOpen((value) => !value)}

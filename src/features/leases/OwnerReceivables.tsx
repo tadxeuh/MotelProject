@@ -26,7 +26,7 @@ export default function OwnerReceivables({ owner, submit, locked, paymentRevisio
   if (!c) return <section className="panel" role="status">Đang tải công nợ…</section>
   const s = c.summary
   return <section className="panel receivables">
-    <h2>Tài chính hiện tại</h2>
+    <h2>Công nợ hiện tại</h2>
     <dl>
       <div><dt>Còn phải thu ròng theo đợt</dt><dd>{money(s.net_due)}</dd></div>
       <div><dt>Khách có dư tiền ròng</dt><dd>{money(s.net_credit)}</dd></div>

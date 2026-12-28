@@ -20,6 +20,14 @@ test('owner collects debt from closed lease after room has a new tenant', async 
     expect(res.ok(), name + ': ' + await res.text()).toBeTruthy()
     return res.json()
   }
+  const report = page.getByRole('region', { name: 'Báo cáo tháng' })
+  await expect(report.getByText('Phát sinh theo ngày thực tế phát hành phiếu.', { exact: false })).toBeVisible()
+  const selectedMonth = await report.getByLabel('Kỳ báo cáo').inputValue()
+  const monthData = await rpc('get_owner_month_report', { report_month: selectedMonth + '-01' })
+  await expect(report.getByLabel('Còn phải thu theo đợt')).toContainText(monthData.summary.net_due.toLocaleString('vi-VN') + ' đ')
+  await report.getByLabel('Kỳ báo cáo').fill('2025-01')
+  await expect(report.getByText('31/01/2025', { exact: false })).toBeVisible()
+  await report.getByLabel('Kỳ báo cáo').fill(selectedMonth)
   const room = (await rpc('get_room_overview')).find((r: { code: string; lease: string | null; condition: string }) => r.code === '1.2' && !r.lease && r.condition === 'ready')
   expect(room).toBeTruthy()
   const input = { room: room.id, started: new Date(Date.now() - 2 * 86400000).toISOString(), primary: 'Khách cũ thu nợ thử', others: [], confirmed: true,

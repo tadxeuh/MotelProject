@@ -14,7 +14,6 @@ This file distinguishes approved baseline decisions from PM recommendations. Rec
 | PD-07 | Persistent offline sync is not assumed in MVP | PRD / ui-ux |
 | PD-08 | Manual private invoice sharing precedes automatic Zalo | PRD |
 | PD-09 | Basic meter replacement must satisfy T33; broader METER-04/05 remains listed post-MVP pending scope confirmation | log / flows / database |
-
 | PD-10 | Initial MVP for owner only, MT-07/08 after go-live; manual private sharing, live dashboard, historical debt collection and MT-09 required | PO 28/12/2026 |
 | PD-11 | At checkout owner may collect all or close with debt and reason; refund deposit only after actual payout confirmation | PO 26/12/2026 |
 

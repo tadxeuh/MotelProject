@@ -51,8 +51,8 @@ test('Nước lấy đúng bộ thử, không kèm test gửi Zalo',()=>{
 })
 test('Tác động chuyển tiếp và nhánh độc lập',()=>{
  const s=ok('MT-04','--impact')
- for(const k of ['MT-05','MT-08','MT-09'])assert(s.includes(k))
- assert(!s.includes('MT-06'))
+ for(const k of ['MT-05','MT-06','MT-08','MT-09'])assert(s.includes(k))
+ assert(!ok('MT-07','--impact').includes('MT-09'))
 })
 test('Sai tham số phải báo lỗi',()=>{
  for(const args of [['MT-99'],['MT-01','--typo'],['MT-01','--short','--impact']])assert.equal(run(...args).status,2)

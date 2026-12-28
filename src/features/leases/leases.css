@@ -56,3 +56,6 @@
 .group-row input[type='checkbox'] { flex: none; width: 1.35rem; height: 1.35rem; }
 .group-row > div { min-width: 0; flex: 1; }
 .group-row .billing-sheet { overflow-x: auto; }
+.checkout { min-width: 0; max-width: 100%; }
+.checkout select { display: block; width: 100%; min-width: 0; max-width: 100%; }
+.checkout .billing-sheet { max-width: 100%; overflow-x: auto; }

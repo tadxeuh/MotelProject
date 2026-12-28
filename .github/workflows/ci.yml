@@ -28,7 +28,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: node tools/brief.mjs --check
-      - run: node --test tools/brief.test.mjs
+      - run: node --test tools/brief.test.mjs tools/mt09-preflight.test.mjs
       - run: npx playwright install --with-deps chromium
       - name: Start isolated Supabase
         env:

@@ -104,6 +104,8 @@ MT-04 | PR #7 trên branch feat/mt-04-reading-route: tuyến ghi số, nước t
 MT-05 | Nhánh feat/mt-05-group-billing xếp trên PR #7: RPC đọc nhóm chỉ chủ, chọn nháp đủ điều kiện, phát hành từng phòng, đối chiếu mất phản hồi, PDF tổng từ phiếu chốt và test T09/T10/T20. Local typecheck, build, Vitest, brief đạt; CI đúng 6a306e9 đạt. Chưa independent review, chưa merge hoặc production.
 MT-06 | PO chốt hai lựa chọn thu đủ/cho nợ kèm lý do và chỉ ghi hoàn cọc sau xác nhận thực chi. Nhánh feat/mt-06-checkout dựa PR #7: phiếu checkout kỳ lẻ, bù/hoàn cọc, bàn giao thu hồi quyền và test T11/T31/T35. Local gate và CI đúng 5203a75 đạt; chưa independent review, nghiệm thu, merge hoặc production.
 
+OPS-02 | Đang build tổng công nợ hiện tại từ Supabase và thu nợ theo đợt đã đóng; test phân quyền, khách mới độc lập, lặp lệnh và hai thiết bị. Báo cáo tài chính theo kỳ, nghiệm thu và production còn mở.
+
 Giữ tối đa một dòng hiện hành cho mỗi MT. Trong lần bàn giao thay dòng có cùng mã, không chép lại lịch sử.
 
 ## Mẫu tổng kết phiên bản

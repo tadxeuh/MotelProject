@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { demo, startSession, endSession } from './features/session/mockSession'
 import DashboardPage from './features/dashboard/DashboardPage'
 const LocalOwner =
-  import.meta.env.DEV && import.meta.env.MODE === 'integration'
+  import.meta.env.PROD || (import.meta.env.DEV && import.meta.env.MODE === 'integration')
     ? lazy(() => import('./features/leases/LocalOwner'))
     : null
 const params = new URLSearchParams(location.search)

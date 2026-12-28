@@ -1,18 +1,58 @@
 import BillingRoom, { type BillingCommand } from '../billing/BillingRoom'
 import RoomTile from '../../components/RoomTile'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, LogOut } from 'lucide-react'
 import { money, dateLabel } from '../../lib/format'
 import { local, overview, type Receipt, type Room, type Input } from './api'
 import MoveIn from './MoveIn'
+import ReadingRoute from '../readings/ReadingRoute'
+import GroupBilling from '../billing/GroupBilling'
+import Checkout, { type CheckoutCommand } from './Checkout'
 import './leases.css'
 
 export default function LocalOwner() {
   const [owner, setOwner] = useState('')
   const [message, setMessage] = useState('')
+  const [loading, setLoading] = useState(true)
   const client = useQueryClient()
-  if (!local) return <main>Thiếu cấu hình Supabase cục bộ.</main>
+  const activeUser = useRef('')
+  useEffect(() => {
+    if (!local) {
+      setLoading(false)
+      return
+    }
+    let mounted = true
+    const { data: { subscription } } = local.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' && activeUser.current &&
+        session?.user.id !== activeUser.current && mounted) {
+        activeUser.current = ''
+        setOwner('')
+        client.clear()
+      }
+      if (event === 'SIGNED_OUT' && mounted) {
+        activeUser.current = ''
+        setOwner('')
+        client.clear()
+      }
+    })
+    void local.auth.getUser().then(async ({ data, error }) => {
+      if (!mounted) return
+      if (!error && data.user) {
+        const access = await local!.rpc('get_room_overview')
+        if (mounted && !access.error) {
+          activeUser.current = data.user.id
+          setOwner(data.user.id)
+        }
+        else if (mounted) setMessage('Tài khoản không có quyền chủ trọ.')
+      }
+    }).catch(() => {
+      if (mounted) setMessage('Không kiểm tra được phiên. Kiểm tra kết nối rồi tải lại.')
+    }).finally(() => { if (mounted) setLoading(false) })
+    return () => { mounted = false; subscription.unsubscribe() }
+  }, [client])
+  if (!local) return <main>Thiếu cấu hình Supabase hợp lệ. Liên hệ người vận hành.</main>
+  if (loading) return <main role="status">Đang kiểm tra phiên chủ…</main>
   if (!owner)
     return (
       <main className="leases">
@@ -26,12 +66,18 @@ export default function LocalOwner() {
               password: String(values.get('password')),
             })
             if (result.error) return setMessage('Không thể đăng nhập.')
+            const access = await local!.rpc('get_room_overview')
+            if (access.error) {
+              await local!.auth.signOut({ scope: 'local' })
+              return setMessage('Tài khoản không có quyền chủ trọ.')
+            }
             setMessage('')
+            activeUser.current = result.data.user.id
             setOwner(result.data.user.id)
           }}
         >
           <h1>Đăng nhập chủ trọ</h1>
-          <p>Supabase cục bộ · Dữ liệu thử nghiệm</p>
+          <p>{import.meta.env.PROD ? 'Hệ thống quản lý nhà trọ' : 'Supabase cục bộ · Dữ liệu thử nghiệm'}</p>
           <label>
             Email
             <input type="email" name="email" required />
@@ -49,6 +95,7 @@ export default function LocalOwner() {
     <Rooms
       owner={owner}
       logout={() => {
+        activeUser.current = ''
         setOwner('')
         client.clear()
         void local!.auth.signOut({ scope: 'local' })
@@ -59,6 +106,7 @@ export default function LocalOwner() {
 
 type Command =
   | BillingCommand
+  | CheckoutCommand
   | {
       name: 'open_lease' | 'update_lease_members' | 'ensure_period'
       args: Record<string, unknown>
@@ -68,6 +116,10 @@ const actions = {
   update_lease_members: 'members',
   ensure_period: 'ensure',
   save_reading: 'reading',
+  save_water_estimate: 'water_estimate',
+  confirm_water_estimate: 'confirm_water_estimate',
+  replace_meter: 'replace_meter',
+  revise_water_estimate: 'revise_water_estimate',
   save_draft_charges: 'draft_charges',
   issue_invoice: 'issue',
   mark_received: 'received',
@@ -76,6 +128,9 @@ const actions = {
   refund_credit: 'refund',
   reverse_payment: 'reverse',
   revise_invoice: 'revise',
+  open_checkout: 'open_checkout',
+  settle_deposit: 'settle_deposit',
+  complete_handover: 'complete_handover',
 } as const
 
 function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
@@ -88,6 +143,7 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
     refetchOnWindowFocus: true,
   })
   const [selected, select] = useState<Room>()
+  const [groupOpen, setGroupOpen] = useState(false)
   const [receipt, setReceipt] = useState<Receipt>()
   const [notice, notify] = useState('')
   const [pending, setPending] = useState(false)
@@ -118,6 +174,8 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
       await client.invalidateQueries({ queryKey: ['integration', owner] })
       localStorage.removeItem(pendingStorage)
       setRecovery(null)
+      intent.current = null
+      setUnknown(false)
       if (op === 'open_lease' && data.committed) setReceipt(data.result)
       notify(
         data.committed
@@ -189,6 +247,15 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                   invalid_override:
                     'Số điều chỉnh không hợp lệ. Kiểm tra các dòng phí và giảm trừ.',
                   missing_readings: 'Cần đủ số điện và nước.',
+                  estimate_mismatch: 'Lượng nước tạm khác trung bình lịch sử.',
+                  estimate_reason_required: 'Cần nhập lượng tạm và lý do khi không có lịch sử.',
+                  estimate_confirmation_required: 'Chủ cần xác nhận nước tạm trước khi phát hành.',
+                  replacement_review: 'Cần rà lại số và lịch sử trước khi thay đồng hồ.',
+                  reconciliation_rate_review: 'Đơn giá nước thay đổi. Chủ cần duyệt đối soát.',
+                  historical_downstream_review: 'Kỳ sau đã phát hành. Chủ cần duyệt số ghi muộn.',
+                  settled_estimate_revision_review: 'Phiếu tạm đã đối soát. Cần điều chỉnh có kiểm toán.',
+                  anchor_already_settled: 'Mốc nước này đã được đối soát.',
+                  invalid_estimate_revision: 'Lượng nước tạm hoặc lý do sửa không hợp lệ.',
                   duplicate_rent_warning:
                     'Đối chiếu tiền tháng đầu để tránh thu trùng.',
                   stale_invoice:
@@ -199,6 +266,19 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                     'Số phân bổ vượt số thu hoặc dư của đích.',
                   bank_reference_required: 'Nhập mã giao dịch đã đối chiếu.',
                   reauth_required: 'Cần xác thực lại.',
+                  pending_regular: 'Cần hoàn tất các kỳ định kỳ đến hạn trước khi trả phòng.',
+                  checkout_unavailable: 'Đợt thuê đã có phiếu kỳ cuối hoặc đã đóng.',
+                  invalid_checkout: 'Kiểm tra số điện, nước cuối và phí vệ sinh.',
+                  cleaning_reason_required: 'Phí vệ sinh cần ghi lý do.',
+                  refund_not_confirmed: 'Chỉ ghi hoàn sau khi đã thực sự giao/chuyển tiền.',
+                  invalid_refund_method: 'Chọn cách hoàn; chuyển khoản cần mã giao dịch.',
+                  deposit_unavailable: 'Số cọc còn lại không đủ hoặc đã được xử lý.',
+                  refund_with_debt_review: 'Cần bù khoản nợ đang có trước khi hoàn cọc còn lại.',
+                  deposit_unsettled: 'Cần bù hoặc hoàn hết cọc trước khi bàn giao.',
+                  debt_unresolved: 'Cần thu đủ, hoặc chọn cho nợ và ghi lý do.',
+                  credit_unresolved: 'Còn tiền dư chưa xử lý trước khi bàn giao.',
+                  early_checkout_approval_required: 'Chủ cần duyệt cọc khi trả trước sáu tháng.',
+                  checkout_required: 'Cần chốt số và phát hành phiếu kỳ cuối trước.',
                 } as Record<string, string>
               )[error.message] ??
                 (error.code === '23505'
@@ -255,7 +335,7 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
       <header>
         <div>
           <Building2 />
-          SheetProjMotel<span>Thử nghiệm cục bộ</span>
+          SheetProjMotel<span>{import.meta.env.PROD ? 'Quản lý' : 'Thử nghiệm cục bộ'}</span>
         </div>
       </header>
       <main className="leases">
@@ -284,6 +364,16 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
           <p>Đang tải phòng…</p>
         ) : !room && !receipt ? (
           <>
+            <button className="cta" onClick={() => setGroupOpen((value) => !value)}
+              aria-expanded={groupOpen}>Duyệt và xuất nhóm</button>
+            {groupOpen && <GroupBilling owner={owner} onRoom={(id) => {
+              select(rooms.data.find((r) => r.id === id))
+              setGroupOpen(false)
+            }} />}
+            <ReadingRoute
+              owner={owner}
+              onRoom={(id) => select(rooms.data.find((r) => r.id === id))}
+            />
             <p>
               {rooms.data.length} vị trí · {routed.length} phòng trong tuyến ·{' '}
               {routed.filter((r) => r.lease).length} đang thuê ·{' '}
@@ -398,6 +488,7 @@ function Rooms({ owner, logout }: { owner: string; logout: () => void }) {
                   submit={submit}
                   locked={locked}
                 />
+                <Checkout room={room} owner={owner} submit={submit} locked={locked} />
               </>
             ) : (
               room && (
